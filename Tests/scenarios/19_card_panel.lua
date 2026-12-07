@@ -1,0 +1,127 @@
+-- Scenario: visualizzatore delle carte in Poker.
+-- La finestra appare solo in poker, mostra la propria mano e le 5 carte del
+-- tavolo, si aggiorna flop/turn/river, e disegna la texture giusta per ogni
+-- carta (percorso Cards/<Rango><Seme>, es. Cards/As.tga).
+T.start()
+local wgg = T.addon()
+MOCK.group = { MOCK.player, "Alice", "Bob" }
+wgg.db.game.mode = "POKER"
+wgg.db.game.wager = 1000
+wgg.db.game.pokerHands = 2
+wgg.db.game.pokerSmallBlind = 10
+wgg.db.game.debug = false
+wgg:Show()
+wgg:InitCardPanel()
+
+local panel = wgg.cardPanel
+T.check(panel ~= nil, "il modulo del pannello carte esiste")
+T.check(panel.frame ~= nil, "la finestra delle carte e' stata creata")
+
+-- a riposo resta nascosta
+T.check(not panel.frame:IsShown(), "la finestra carte e' nascosta a riposo")
+
+-- ------------------------------------------------------------------ partita
+wgg:StartGame()
+T.say("Alice", "1")
+T.say("Bob", "1")
+wgg.isTestMode = true
+wgg:RegisterPlayer("Dealer")
+wgg:StartRolls()
+
+T.check(panel.frame:IsShown(), "la finestra carte appare in partita")
+T.check(wgg.ui.pokerPanel:IsShown(), "il pannello poker resta visibile")
+
+local d = wgg.session.modeData
+
+-- trova la mia sedia
+local hero
+for _, seat in ipairs(d.seats) do
+    if seat.name == MOCK.player then hero = seat end
+end
+T.check(hero ~= nil, "la mia sedia esiste")
+T.check(hero and hero.hand and #hero.hand == 2, "ho 2 carte in mano")
+
+-- le due carte della mano sono mostrate
+for i = 1, 2 do
+    local slot = panel.slots["hand" .. i]
+    T.check(slot ~= nil, "esiste lo slot mano " .. i)
+    T.check(slot.rankText:GetText() ~= "", "la carta in mano " .. i .. " mostra il rango")
+    T.check(slot.suitText:GetText() ~= "", "la carta in mano " .. i .. " mostra il seme")
+end
+
+-- la texture punta a Cards/<nome>.tga
+local expected = "Interface\\AddOns\\" .. wgg.ADDON_NAME .. "\\Cards\\" ..
+    hero.hand[1].rankName .. hero.hand[1].suit
+local actual = panel.slots.hand1.art:GetTexture()
+T.check(actual == expected, "la texture della carta e' " .. expected .. " (trovato: " .. tostring(actual) .. ")")
+
+-- nessuna carta del tavolo ancora
+for i = 1, 5 do
+    T.check(panel.slots["board" .. i].rankText:GetText() == "",
+        "la carta del tavolo " .. i .. " e' vuota prima del flop")
+end
+
+-- ---------------------------------------------------------------- gioca fino al river
+local seenFlop, seenTurn, seenRiver = false, false, false
+local guard = 0
+while wgg.session.state ~= wgg.STATE.IDLE and guard < 500 do
+    guard = guard + 1
+    -- se siamo arrivati al flop/turn/river, controlliamo il pannello
+    local boardCount = wgg.session.modeData and #wgg.session.modeData.board or 0
+    if boardCount == 3 then
+        seenFlop = seenFlop or true
+        for i = 1, 3 do
+            T.check(panel.slots["board" .. i].rankText:GetText() ~= "",
+                "dopo il flop la carta " .. i .. " del tavolo e' visibile")
+        end
+        T.check(panel.slots.board4.rankText:GetText() == "",
+            "dopo il flop la quarta carta e' ancora vuota")
+    elseif boardCount == 4 then
+        seenTurn = seenTurn or true
+        T.check(panel.slots.board4.rankText:GetText() ~= "",
+            "dopo il turn la quarta carta e' visibile")
+    elseif boardCount == 5 then
+        seenRiver = seenRiver or true
+        for i = 1, 5 do
+            T.check(panel.slots["board" .. i].rankText:GetText() ~= "",
+                "dopo il river la carta " .. i .. " del tavolo e' visibile")
+        end
+    end
+
+    local dd = wgg.session.modeData
+    if dd and dd.myTurn and dd.awaiting then
+        local toCall = dd.currentBet - (dd.current.betStreet or 0)
+        if toCall > 0 then wgg:PokerAction("call") else wgg:PokerAction("check") end
+    elseif dd and dd.street == "idle" and dd.handNumber < dd.hands then
+        wgg:PokerNextHand()
+    end
+    wgg.Util.advanceTimers(3)
+end
+
+T.check(seenRiver or seenFlop, "abbiamo giocato almeno fino al flop")
+T.check(type(panel.handName:GetText()) == "string", "la riga della mano migliore ha un testo")
+
+-- ---------------------------------------------------------------- fine partita
+T.equal(wgg.session.state, wgg.STATE.IDLE, "la partita e' finita")
+T.check(not panel.frame:IsShown(), "a fine partita la finestra carte si nasconde")
+
+-- ---------------------------------------------------------------- opzioni
+wgg.db.game.cardArt = false
+wgg:StartGame()
+T.say("Alice", "1")
+T.say("Bob", "1")
+wgg:RegisterPlayer("Dealer")
+wgg:StartRolls()
+T.check(wgg.cardPanel.frame:IsShown(), "con le immagini spente la finestra si vede comunque")
+local slot = wgg.cardPanel.slots.hand1
+T.check(slot.rankText:GetText() ~= "", "senza immagini resta il rango scritto")
+T.check(slot.art:GetTexture() == nil, "con le immagini spente la texture viene staccata")
+T.check(not slot.art:IsShown(), "con le immagini spente la texture e' nascosta")
+wgg:EndGame()
+
+-- il comando /wgg cards apre e chiude a mano
+wgg.db.game.cardArt = true
+wgg:ToggleCardPanel()
+T.check(wgg.cardPanel.frame:IsShown(), "/wgg cards apre la finestra")
+wgg:ToggleCardPanel()
+T.check(not wgg.cardPanel.frame:IsShown(), "/wgg cards richiude la finestra")

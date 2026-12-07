@@ -16,6 +16,7 @@ Src\Core\Core.lua
 Src\UI\Widgets.lua
 Src\UI\MainFrame.lua
 Src\UI\Inspect.lua
+Src\UI\CardPanel.lua
 
 Src\GameMode\Defaults.lua
 Src\GameMode\Classic.lua

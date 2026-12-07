@@ -177,6 +177,12 @@ end
 """
 
 
+def _inject_addon_name(lua, folder: str) -> None:
+    """Il client passa il nome della cartella come primo argomento ai file
+    dell'addon (`local ADDON_NAME, WGG = ...`). Il mock deve fare lo stesso."""
+    lua.globals().ADDON_NAME = folder
+
+
 def read_toc_files(toc_path: str) -> list[str]:
     """Legge le righe del .toc come fa il client (solo lista file)."""
     files = []
@@ -206,6 +212,7 @@ def main() -> int:
 
     L = mock.build_lua()
     L.execute("WoWGoldGambler = WoWGoldGambler or {}")
+    _inject_addon_name(L, folder)
     L.execute(LUA_HARNESS)
 
     failed = []
@@ -237,6 +244,7 @@ def main() -> int:
         L = mock.build_lua()
         L.execute(LUA_HARNESS)
         L.execute("WoWGoldGambler = WoWGoldGambler or {}")
+        _inject_addon_name(L, folder)
         for rel in files:
             mock.load_file(L, os.path.join(ROOT, rel))
         try:

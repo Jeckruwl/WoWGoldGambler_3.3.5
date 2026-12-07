@@ -17,6 +17,8 @@ esplicito: gli errori silenziosi in gioco diventano test rossi qui.
 """
 from __future__ import annotations
 
+import os
+
 from lupa import lua51
 
 # ---------------------------------------------------------------------------
@@ -451,6 +453,28 @@ local function newWidget(kind)
     w.GetScrollChild = function(self) return self.__scrollChild end
     w.GetText = function(self) return self.__text end
     w.SetText = function(self, t) self.__text = t end
+    -- texture e fontstring ricordano cio' che gli viene impostato, cosi' i test
+    -- possono verificare il percorso dell'immagine e i colori
+    w.SetTexture = function(self, a, b, c, d)
+        -- SetTexture(nil) toglie la texture, come nel client vero
+        if a == nil then
+            self.__texture = nil
+        elseif type(a) == "string" then
+            self.__texture = a
+        else
+            self.__texture = { a, b, c, d }
+        end
+    end
+    w.GetTexture = function(self) return self.__texture end
+    w.SetTextColor = function(self, r, g, b, a)
+        self.__textColor = { r, g, b, a }
+    end
+    w.GetTextColor = function(self)
+        local c = self.__textColor or { 1, 1, 1, 1 }
+        return c[1], c[2], c[3], c[4]
+    end
+    w.GetStringWidth = function(self) return #tostring(self.__text or "") * 6 end
+    w.GetStringHeight = function(self) return 12 end
     function w:IsShown()
         return self.__shown
     end
@@ -699,6 +723,20 @@ end
     return L
 
 
+def addon_folder(path: str) -> str:
+    """Nome della cartella dell'addon: il client lo passa come primo argomento
+    a OGNI file (`local ADDON_NAME, WGG = ...`). Si risale dal file fino alla
+    cartella che contiene il .toc."""
+    current = os.path.dirname(os.path.abspath(path))
+    while True:
+        if any(n.lower().endswith(".toc") for n in os.listdir(current)):
+            return os.path.basename(current)
+        parent = os.path.dirname(current)
+        if parent == current:
+            return os.path.basename(os.path.dirname(os.path.abspath(path)))
+        current = parent
+
+
 def load_file(L, path: str):
     """Carica un file .lua come fanno gli addon (ambiente globale).
 
@@ -710,4 +748,4 @@ def load_file(L, path: str):
     name = "@" + path
     loader = L.eval("function(src, name) return assert(loadstring(src, name)) end")
     chunk = loader(src, name)
-    chunk("WoWGoldGambler", L.globals()["WoWGoldGambler"])
+    chunk(addon_folder(path), L.globals()["WoWGoldGambler"])

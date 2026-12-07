@@ -69,6 +69,7 @@ dello schermo; l'icona sul minimapa si trascina e la posizione viene salvata.
 | `/wgg updatestat Nome Importo` / `/wgg deletestat Nome` / `/wgg resetstats` | correzioni statistiche |
 | `/wgg realmfilter` / `/wgg announceRecords` / `/wgg test` | toggle (realm, annunci record, modalità test) |
 | `/wgg pokertopup Importo` | aggiunge fiches al tavolo del poker |
+| `/wgg cards` | apre/chiude il visualizzatore delle carte |
 
 ## Modalità di gioco
 
@@ -89,6 +90,44 @@ il Poker non usa più le "carte numeriche" 11111-99999 ma un vero mazzo di 52 ca
 Ogni mano i giocatori ricevono 2 carte private e 5 carte comuni (Texas Hold'em style),
 puntano con `/p` o con i pulsanti, e il dealer (o un bot se si gioca da soli)
 risolve lo showdown. I dettagli sono nella sezione *Poker* della UI.
+
+### Pannello delle carte
+
+Durante una partita di Poker si apre da solo un pannello che mostra **la tua mano**
+(2 carte) e **le 5 carte del tavolo** (flop, turn, river), con il nome della mano
+migliore che puoi comporre. Il pannello segue la finestra principale ed è spostabile.
+Si chiude col bottone **Close** e si riapre con `/wgg cards`.
+
+Le immagini delle carte sono opzionali: se non ci sono, il pannello mostra comunque
+rango e seme scritti e colorati, quindi si legge tutto lo stesso.
+
+#### Mettere le immagini delle carte
+
+Il client 3.3.5a **non legge i PNG**: servono file `.tga` non compressi, 32 bit,
+con i lati potenza di 2. Il convertitore incluso fa tutto da solo:
+
+    python3 Tools/cards_png_to_tga.py <cartella_dei_tuoi_png> Cards
+
+I file devono chiamarsi `<Rango><Seme>.tga`, per esempio `As.tga` (asso di picche),
+`10h.tga` (dieci di cuori), `Kd.tga`, `2c.tga`. Nella cartella `Cards/` c'è un
+`README.md` con tutti i dettagli.
+
+Opzioni del convertitore:
+
+| Opzione | Effetto |
+|---|---|
+| `--size 128` | lato di arrivo (32/64/128/256/512/1024, default 256) |
+| `--background white` | riempie i margini di bianco invece che di trasparente |
+| `--prefix Card_` | antepone un prefisso ai nomi dei file |
+| `--square` | forza il quadrato ritagliando invece di aggiungere margini |
+| `--dry-run` | mostra le conversioni senza scrivere nulla |
+
+Il convertitore verifica da solo l'header di ogni file prodotto e si ferma con
+errore se qualcosa non rispetta le regole del client. Il suo test è in
+`Tools/test_cards_png_to_tga.py`.
+
+Con le immagini installate, per spegnerle basta togliere la spunta a *card art*
+nelle opzioni (o impostare `cardArt = false` nel database).
 
 ## Come si gioca
 

@@ -337,6 +337,11 @@ function WGG:RefreshUI()
         ui.pokerPanel:Hide()
     end
 
+    -- visualizzatore delle carte (finestra separata, solo in poker)
+    if WGG.RefreshCardPanel then
+        WGG:RefreshCardPanel(true)
+    end
+
     -- log
     local history = WGG.Chat.history
     local lines = {}
@@ -521,6 +526,7 @@ end
 function WGG:Show()
     self:InitUI()
     ui.frame:Show()
+    if self.InitCardPanel then self:InitCardPanel() end
     self:RefreshUI()
 end
 

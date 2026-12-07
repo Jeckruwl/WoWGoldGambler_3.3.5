@@ -11,6 +11,7 @@
 ----------------------------------------------------------------------------]]
 
 local ADDON_NAME, WGG = ...
+WGG.ADDON_NAME = ADDON_NAME
 
 WGG.version = "3.0.0-wotlk"
 WGG.displayName = "WoWGoldGambler"
@@ -124,6 +125,7 @@ local defaults = {
         announceRecords = true,
         pokerHands = 5,
         pokerSmallBlind = 0,
+        cardArt = true,
         debug = false,
     },
     minimap = { hide = false },
@@ -179,6 +181,7 @@ function WGG:SanitizeDB()
     game.houseCut = U.clamp(U.toInt(game.houseCut, 0), 0, 100)
     game.pokerHands = U.clamp(U.toInt(game.pokerHands, 5), 1, 50)
     game.pokerSmallBlind = math.max(U.toInt(game.pokerSmallBlind, 0), 0)
+    if type(game.cardArt) ~= "boolean" then game.cardArt = true end
     game.debug = game.debug == true
 
     local validChannel = false
@@ -795,7 +798,7 @@ local function usage()
         "|cffffd200/wgg joinstats <main> <alt>|r, |cffffd200/wgg unjoinstats <alt>|r, |cffffd200/wgg listaliases|r",
         "|cffffd200/wgg updatestat <name> <amount>|r, |cffffd200/wgg deletestat <name>|r, |cffffd200/wgg resetstats|r",
         "|cffffd200/wgg realmfilter|r, |cffffd200/wgg announceRecords|r",
-        "|cffffd200/wgg test|r, |cffffd200/wgg diag|r, |cffffd200/wgg help|r",
+        "|cffffd200/wgg cards|r, |cffffd200/wgg test|r, |cffffd200/wgg diag|r, |cffffd200/wgg help|r",
     }, "\n")
 end
 
@@ -865,6 +868,8 @@ function WGG:HandleSlash(message)
         self:Diagnose()
     elseif command == "pokertopup" then
         self:PokerTopUp(rest)
+    elseif command == "cards" then
+        self:ToggleCardPanel()
     else
         self:Print("Unknown command '" .. command .. "'.")
         self:Print(usage())
