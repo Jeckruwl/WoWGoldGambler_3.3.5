@@ -1,113 +1,122 @@
--- 1v1 Death Roll Game Mode --
-WoWGoldGambler["1v1 DEATH ROLL"] = {}
+--[[----------------------------------------------------------------------------
+    1v1 Death Roll
+    Due giocatori. Il dealer tira /roll 2 per decidere chi inizia.
+    Il giocatore di turno tira /roll <importo corrente>: se fa 1 perde,
+    altrimenti il turno passa all'altro con il nuovo limite.
+----------------------------------------------------------------------------]]
 
-WoWGoldGambler["1v1 DEATH ROLL"].gameStart = function(self)
-    self:ChatMessage("WoWGoldGambler: A new 1v1 Death Roll game has been started! The first two players to type 1 will 1v1 roll to the death! (-1 to withdraw)")
-    self.session.modeData.currentRoll = self.db.global.game.wager
-    self.session.modeData.roundNumber = 1
+local ADDON_NAME, WGG = ...
+
+local L = WGG.L
+local C = WGG.Chat
+local U = WGG.Util
+
+WGG["1v1 DEATH ROLL"] = {}
+
+WGG["1v1 DEATH ROLL"].MaxPlayers = function(self)
+    return 2
 end
 
-WoWGoldGambler["1v1 DEATH ROLL"].register = function(self, text, playerName, playerRealm)
-    -- Same as regular registration, but capped at only two players
-    if (text == "1" and #self.session.players < 2) then
-        self:registerPlayer(playerName, playerRealm)
-    elseif (text == "1" and #self.session.players == 2) then
-        if (playerName ~= self.session.players[1].name and playerName ~= self.session.players[2].name) then
-            self:ChatMessage("Sorry " .. playerName .. ", both spots have already been claimed! Maybe next time!")
-        end
-    elseif (text == "-1") then
-        local playerOne = self.session.players[1]
-        local playerTwo = self.session.players[2]
+WGG["1v1 DEATH ROLL"].OnGameStart = function(self)
+    C:Send("1v1 Death Roll! The first two players to type 1 are in. Type -1 to withdraw.")
+end
 
-        if ((playerOne ~= nil and playerName == playerOne.name) or (playerTwo ~= nil and playerName == playerTwo.name)) then
-            self:unregisterPlayer(playerName, playerRealm)
-            self:ChatMessage(playerName .. " has backed out! Will anyone else claim their spot?")
-        end
+WGG["1v1 DEATH ROLL"].OnFull = function(self, name)
+    C:Send("Sorry " .. tostring(name) .. ", both spots are already taken!")
+end
+
+WGG["1v1 DEATH ROLL"].OnPlayerLeft = function(self, player)
+    if self.session.state == self.STATE.REGISTER and player then
+        C:Send(player.name .. " left - a spot is free again!")
     end
 end
 
-WoWGoldGambler["1v1 DEATH ROLL"].startRolls = function(self)
-    -- Informs players that the registration phase has ended and performs a /roll 2 to determine which player goes first
-    self:ChatMessage("Registration has ended. Let's see who goes first. " .. self.session.players[1].name .. " (1) or " .. self.session.players[2].name .. " (2)!")
-    self:rollMe(2)
+WGG["1v1 DEATH ROLL"].OnStartRolls = function(self)
+    local players = self.session.players
+    local modeData = self.session.modeData
+    modeData.currentRoll = self.db.game.wager
+    modeData.roundNumber = 1
+    modeData.currentPlayerIndex = nil
+    modeData.currentPlayerName = nil
+
+    players[1].roll = nil
+    players[2].roll = nil
+
+    C:Send("Registration closed. " .. players[1].name .. " (1) vs " .. players[2].name ..
+        " (2) - rolling to see who goes first...")
+    -- il dealer decide chi inizia con un /roll 2
+    C:Roll(1, 2)
 end
 
-WoWGoldGambler["1v1 DEATH ROLL"].recordRoll = function(self, playerName, actualRoll, minRoll, maxRoll)
-    -- If the dealer performed a /roll 2 and player turn order has not been decided yet, use the result to determine which player goes first
-    if (self.session.dealer.name == playerName and self.session.modeData.currentPlayerIndex == nil and tonumber(minRoll) == 1 and tonumber(maxRoll) == 2) then
-        local result = tonumber(actualRoll)
-        local chosenPlayerName = self.session.players[result].name
+WGG["1v1 DEATH ROLL"].RecordRoll = function(self, name, value, minValue, maxValue)
+    local modeData = self.session.modeData
+    local players = self.session.players
 
-        self.session.modeData.currentPlayerName = chosenPlayerName
-        self.session.modeData.currentPlayerIndex = result
+    -- 1) tiro di sorteggio del dealer
+    if modeData.currentPlayerIndex == nil then
+        if not self:IsDealer(name) then return nil end
+        if tonumber(minValue) ~= 1 or tonumber(maxValue) ~= 2 then return nil end
 
-        -- The idle player gets a default roll for now
-        if (result == 1) then
-            self.session.players[2].roll = self.db.global.game.wager
-        else
-            self.session.players[1].roll = self.db.global.game.wager
-        end
+        local index = tonumber(value)
+        modeData.currentPlayerIndex = index
+        modeData.currentPlayerName = players[index].name
+        modeData.currentRoll = self.db.game.wager
 
-        self:ChatMessage(chosenPlayerName .. " will go first! " .. chosenPlayerName .. ", /roll " .. self.db.global.game.wager .. " now!")
-    -- If the current player made the current death roll, record the roll and adjust the other player's roll accordingly
-    elseif (self.session.modeData.currentPlayerName == playerName and tonumber(minRoll) == 1 and tonumber(maxRoll) == self.session.modeData.currentRoll) then
-        local result = tonumber(actualRoll)
-        
-        self.session.players[self.session.modeData.currentPlayerIndex].roll = result
-
-        -- If the roll is not 1, it's now the other player's turn to roll. Their previous roll is voided and they are prompted to roll again with the new roll amount
-        if (result ~= 1) then
-            local nextPlayerName
-            local nextPlayerIndex
-
-            if (self.session.modeData.currentPlayerIndex == 1) then
-                nextPlayerIndex = 2
-                nextPlayerName = self.session.players[2].name
-            else
-                nextPlayerIndex = 1
-                nextPlayerName = self.session.players[1].name
-            end
-
-            self.session.modeData.currentRoll = result
-            self.session.modeData.currentPlayerName = nextPlayerName
-            self.session.modeData.currentPlayerIndex = nextPlayerIndex
-            self.session.modeData.roundNumber = self.session.modeData.roundNumber + 1
-            self.session.players[nextPlayerIndex].roll = nil
-
-            self:ChatMessage(playerName .. " survived their roll! " .. nextPlayerName .. ", now it's your turn. /roll " .. result .. " now!")
-        else
-            self:ChatMessage("May You Rest In Peace, " .. playerName .. ".")
-        end
+        C:Send((players[index] and players[index].name or "?") .. " goes first! /roll " ..
+            U.formatNumber(modeData.currentRoll) .. " now!")
+        return true
     end
+
+    -- 2) tiro del giocatore di turno
+    if modeData.currentPlayerName ~= name then return nil end
+    if tonumber(maxValue) ~= modeData.currentRoll then return nil end
+
+    local player = self:FindPlayer(name)
+    if not player then return nil end
+    player.roll = tonumber(value)
+
+    if player.roll == 1 then
+        C:Send("May you rest in peace, " .. name .. "!")
+        modeData.loserIndex = modeData.currentPlayerIndex
+        return true
+    end
+
+    -- passa il turno
+    local nextIndex = modeData.currentPlayerIndex == 1 and 2 or 1
+    local nextPlayer = players[nextIndex]
+    modeData.currentPlayerIndex = nextIndex
+    modeData.currentPlayerName = nextPlayer.name
+    modeData.currentRoll = player.roll
+    modeData.roundNumber = modeData.roundNumber + 1
+
+    nextPlayer.roll = nil
+    player.roll = nil  -- il valore del turno e' "passato": non conta piu'
+
+    C:Send(name .. " rolled " .. U.formatNumber(modeData.currentRoll) .. " and survived! " ..
+        nextPlayer.name .. ", /roll " .. U.formatNumber(modeData.currentRoll) .. " now!")
+    return true
 end
 
-WoWGoldGambler["1v1 DEATH ROLL"].calculateResult = function(self)
-    -- Calculation logic for the 1v1 Death Roll game mode. Ties should not be possible.
-    -- Winner: The player who did not roll 1
-    -- Loser: The player who rolled 1
-    -- Payment Amount: The wager amount
-    local winners = {}
-    local losers = {}
-    local amountOwed = self.db.global.game.wager
+WGG["1v1 DEATH ROLL"].IsComplete = function(self)
+    return self.session.modeData.loserIndex ~= nil
+end
 
-    for i = 1, #self.session.players do
-        -- New loser
-        if (self.session.players[i].roll == 1) then
-            tinsert(losers, self.session.players[i])
-        -- New winner
-        else
-            tinsert(winners, self.session.players[i])
-        end
+WGG["1v1 DEATH ROLL"].CalculateResult = function(self)
+    local modeData = self.session.modeData
+    local players = self.session.players
+    local loserIndex = modeData.loserIndex
+    if not loserIndex then
+        return { winners = {}, losers = {}, amountOwed = 0 }
     end
-
+    local winnerIndex = loserIndex == 1 and 2 or 1
     return {
-        winners = winners,
-        losers = losers,
-        amountOwed = amountOwed
+        winners = { players[winnerIndex] },
+        losers = { players[loserIndex] },
+        amountOwed = self.db.game.wager,
+        rounds = modeData.roundNumber,
     }
 end
 
-WoWGoldGambler["1v1 DEATH ROLL"].setRecords = function(self)
-    -- Updates records for the 1v1 Death Roll game mode and reports when records are broken
-    self:mostRoundsRecord()
+WGG["1v1 DEATH ROLL"].setRecords = function(self, result)
+    self:MostRoundsRecord(result)
 end

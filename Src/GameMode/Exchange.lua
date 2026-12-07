@@ -1,168 +1,240 @@
--- Exchange Game Mode --
-WoWGoldGambler.EXCHANGE = {}
+--[[----------------------------------------------------------------------------
+    Exchange
+    Due giocatori vengono estratti dal dealer; poi l'esito e' deciso da un
+    "ciclone" di icone raid sopra il dealer che il primo giocatore ferma
+    scrivendo STOP in chat (oppure, se le icone non sono disponibili, con un
+    /roll 5 del dealer).
 
--- Default Game Start
-WoWGoldGambler.EXCHANGE.gameStart = WoWGoldGambler.DEFAULT.gameStart
+    Risultati:
+      1 (stella)   : il secondo deve la puntata al primo
+      2 (cerchio)  : i due si abbracciano (nessun debito)
+      3 (diamante) : il secondo deve un importo tirato al primo
+      7 (croce)    : il primo deve un importo tirato al secondo
+      8 (teschio)  : il primo deve la puntata al secondo
+----------------------------------------------------------------------------]]
 
--- Default Registration
-WoWGoldGambler.EXCHANGE.register = WoWGoldGambler.DEFAULT.register
+local ADDON_NAME, WGG = ...
 
-WoWGoldGambler.EXCHANGE.startRolls = function(self)
-    -- Informs players that the registration phase has ended and performs a /roll 2 to select the first of two players to play
-    self:ChatMessage("Registration has ended. Let's see which players will be making an exchange!")
-    self:rollMe(#self.session.players)
+local L = WGG.L
+local C = WGG.Chat
+local U = WGG.Util
+
+WGG.EXCHANGE = {}
+
+local ICONS = { 1, 2, 3, 7, 8 }
+
+function WGG.EXCHANGE:OnGameStart()
+    C:Send("Exchange! Two random players will be drawn and raid icons will decide their fate.")
 end
 
-WoWGoldGambler.EXCHANGE.recordRoll = function(self, playerName, actualRoll, minRoll, maxRoll)
-    -- If the dealer made a roll for the number of players, use it to determine the first player
-    -- If the first player made a roll for the number of player, use it to determine the second player (must be different from the first roll)
-    -- If the losing player made a roll for the wager amount and the amount owed has not yet been determined, use it to determine the amount owed
-    if (self.session.dealer.name == playerName and self.session.modeData.firstPlayerIndex == nil and
-        tonumber(minRoll) == 1 and tonumber(maxRoll) == #self.session.players) then
-        local firstPlayerIndex = tonumber(actualRoll)
-        local firstPlayerName = self.session.players[firstPlayerIndex].name
+function WGG.EXCHANGE:OnStartRolls()
+    local players = self.session.players
+    local modeData = self.session.modeData
+    modeData.firstIndex = nil
+    modeData.secondIndex = nil
+    modeData.outcome = nil
+    modeData.amountOwed = nil
+    modeData.phase = "first"
 
-        self.session.modeData.firstPlayerIndex = firstPlayerIndex
-        self.session.modeData.firstPlayerName = firstPlayerName
-        self.session.modeData.currentRoll = #self.session.players
+    for _, player in ipairs(players) do
+        player.roll = nil
+    end
 
-        self:ChatMessage(firstPlayerName .. ", you have been selected to make an exchange! Now, /roll " .. #self.session.players .. " to determine your opponent!")
-    elseif (self.session.modeData.firstPlayerName == playerName and self.session.modeData.secondPlayerIndex == nil and
-            tonumber(minRoll) == 1 and tonumber(maxRoll) == #self.session.players) then
-        local secondPlayerIndex = tonumber(actualRoll)
+    C:Send("Registration closed. Drawing the two players...")
+    C:Roll(1, #players)
+end
 
-        if (secondPlayerIndex ~= self.session.modeData.firstPlayerIndex) then
-            local secondPlayerName = self.session.players[secondPlayerIndex].name
+function WGG.EXCHANGE:RecordRoll(name, value, minValue, maxValue)
+    local players = self.session.players
+    local modeData = self.session.modeData
 
-            self.session.modeData.secondPlayerIndex = secondPlayerIndex
-            self.session.modeData.secondPlayerName = secondPlayerName
+    -- 1) il dealer estrae il primo giocatore
+    if modeData.phase == "first" then
+        if not self:IsDealer(name) then return nil end
+        if tonumber(maxValue) ~= #players then return nil end
+        local index = tonumber(value)
+        modeData.firstIndex = index
+        modeData.phase = "second"
+        C:Send(players[index].name .. ", you have been selected! /roll " .. #players ..
+            " to determine your opponent. (Not yourself!)")
+        -- sistema il primo tiro per evitare doppioni e richieste impossibili
+        return true
+    end
 
-            self:ChatMessage("Alright, " .. playerName .. " and ".. secondPlayerName .. " are about to make an exchange! Here are the possible outcomes!")
-            self:ChatMessage("{Skull} " .. playerName .. " owes " .. secondPlayerName .. " " .. self:formatInt(self.db.global.game.wager) .. " gold")
-            self:ChatMessage("{Cross} " .. playerName .. " owes " .. secondPlayerName .. " a rolled amount of gold")
-            self:ChatMessage("{Circle} " .. playerName .. " and " .. secondPlayerName .. " must /hug")
-            self:ChatMessage("{Diamond} " .. secondPlayerName .. " owes " .. playerName .. " a rolled amount of gold")
-            self:ChatMessage("{Star} " .. secondPlayerName .. " owes " .. playerName .. " " .. self:formatInt(self.db.global.game.wager) .. " gold")
-
-            self:cycleRaidIcon(true)
-
-            self:ChatMessage("Now, " .. playerName .. ", notice the raid icons cycling above my head. When you're ready, type STOP in chat to determine the outcome!")
-        else
-            self:ChatMessage("You can't play against yourself! Let's try that again. " .. playerName .. ", /roll ".. #self.session.players .. " to determine your opponent!")
+    -- 2) il primo giocatore estrae il secondo
+    if modeData.phase == "second" then
+        if name ~= players[modeData.firstIndex].name then return nil end
+        if tonumber(maxValue) ~= #players then return nil end
+        local index = tonumber(value)
+        if index == modeData.firstIndex then
+            C:Send("You can't play against yourself! Roll again.")
+            return nil
         end
-    elseif (self.session.modeData.loserName == playerName and self.session.modeData.amountOwed == nil and
-            tonumber(minRoll) == 1 and tonumber(maxRoll) == self.db.global.game.wager) then
-        self.session.modeData.amountOwed = tonumber(actualRoll)
+        modeData.secondIndex = index
+        modeData.phase = "icons"
+        local first = players[modeData.firstIndex]
+        local second = players[index]
+        local wager = U.formatNumber(self.db.game.wager)
 
-        -- Since all players must have a recorded roll for the game to end, simply give players a default roll
-        for i = 1, #self.session.players do
-            self.session.players[i].roll = i
+        C:Send(first.name .. " and " .. second.name .. " are making an exchange! Outcomes:")
+        C:Send("{Skull} " .. first.name .. " owes " .. second.name .. " " .. wager .. "g")
+        C:Send("{Cross} " .. first.name .. " owes " .. second.name .. " a rolled amount")
+        C:Send("{Circle} " .. first.name .. " and " .. second.name .. " must /hug")
+        C:Send("{Diamond} " .. second.name .. " owes " .. first.name .. " a rolled amount")
+        C:Send("{Star} " .. second.name .. " owes " .. first.name .. " " .. wager .. "g")
+        C:Send(first.name .. ", type STOP in chat to stop the raid icons!")
+        self:StartExchangeIcons()
+        return true
+    end
+
+    -- 3) importo dell'esito 3/7
+    if modeData.phase == "amount" then
+        if name ~= modeData.debtorName then return nil end
+        if tonumber(maxValue) ~= self.db.game.wager then return nil end
+        modeData.amountOwed = tonumber(value)
+        modeData.phase = "done"
+        for index, player in ipairs(players) do
+            player.roll = index
         end
+        return true
+    end
+    return nil
+end
+
+function WGG.EXCHANGE:StartExchangeIcons()
+    local modeData = self.session.modeData
+    modeData.iconIndex = 1
+    self:CycleExchangeIcon()
+end
+
+function WGG.EXCHANGE:CycleExchangeIcon()
+    local modeData = self.session.modeData
+    if not modeData or modeData.phase ~= "icons" then return end
+    local icon = ICONS[modeData.iconIndex] or ICONS[1]
+    if SetRaidTarget then
+        SetRaidTarget("player", icon)
+    end
+    modeData.currentIcon = icon
+    -- cicla ogni 0.2s; il timer del core viene fermato con Cancel
+    U.after(0.2, function()
+        local data = WGG.session and WGG.session.modeData
+        -- la sessione potrebbe essere stata annullata nel frattempo
+        if not data or data.phase ~= "icons" then return end
+        data.iconIndex = (data.iconIndex % #ICONS) + 1
+        WGG.EXCHANGE:CycleExchangeIcon()
+    end)
+end
+
+function WGG.EXCHANGE:StopExchangeIcons(icon)
+    local modeData = self.session.modeData
+    modeData.phase = "resolving"
+    U.cancelAll()
+    if SetRaidTarget then
+        SetRaidTarget("player", 0)
+    end
+    if GetRaidTargetIndex then
+        local current = GetRaidTargetIndex("player")
+        if current and current > 0 then icon = current end
+    end
+    icon = icon or modeData.currentIcon or 1
+    modeData.icon = icon
+
+    local players = self.session.players
+    local first = players[modeData.firstIndex]
+    local second = players[modeData.secondIndex]
+    local wager = self.db.game.wager
+
+    if icon == 1 then
+        modeData.outcome = "star"
+        modeData.debtor = second
+        modeData.amountOwed = wager
+        C:Send("{Star} How lucky! " .. second.name .. " owes " .. first.name .. " " .. U.formatNumber(wager) .. "g!")
+    elseif icon == 2 then
+        modeData.outcome = "circle"
+        C:Send("{Circle} Aww! " .. first.name .. " and " .. second.name .. " must /hug. Nobody owes anything!")
+    elseif icon == 3 then
+        modeData.outcome = "diamond"
+        modeData.debtor = second
+        modeData.phase = "amount"
+        C:Send("{Diamond} " .. second.name .. " owes " .. first.name .. " a rolled amount: /roll " ..
+            U.formatNumber(wager) .. " now!")
+    elseif icon == 7 then
+        modeData.outcome = "cross"
+        modeData.debtor = first
+        modeData.phase = "amount"
+        C:Send("{Cross} " .. first.name .. " owes " .. second.name .. " a rolled amount: /roll " ..
+            U.formatNumber(wager) .. " now!")
+    else
+        modeData.outcome = "skull"
+        modeData.debtor = first
+        modeData.amountOwed = wager
+        C:Send("{Skull} Ouch! " .. first.name .. " owes " .. second.name .. " " .. U.formatNumber(wager) .. "g!")
+    end
+
+    if modeData.phase == "resolving" then
+        -- esiti che non richiedono un tiro: chiudi subito
+        self:FinishExchange()
+    else
+        modeData.debtorName = modeData.debtor and modeData.debtor.name or nil
+        modeData.phase = "amount"
+        for index, player in ipairs(players) do player.roll = nil end
     end
 end
 
-WoWGoldGambler.EXCHANGE.handleChatMessage = function(self, text, playerName, playerRealm)
-    -- During this game mode, we continue listening to chat messages during the rolling phase
-    -- Player 1 will use the chat to let us know when to stop cycling raid icons, determining the outcome
-    if (self.session.modeData.firstPlayerName == playerName and self.session.modeData.loserName == nil and string.upper(text) == "STOP") then
-        -- If Player 1 has sent the message "STOP", and we have not yet determined the outcome,
-        -- stop cycling raid icons and use the current raid icon to determine the outcome
-        self:cycleRaidIcon(false)
-
-        local raidIcon = GetRaidTargetIndex("player");
-
-        if (raidIcon == 1) then
-            -- Star Outcome
-            self.session.modeData.loserName = self.session.modeData.secondPlayerName
-            self.session.modeData.amountOwed = self.db.global.game.wager
-            self.session.modeData.raidIcon = "{Star}"
-            self:ChatMessage("{Star} How lucky! It looks like " .. self.session.modeData.loserName .. " will be donating the full wager amount!")
-        elseif (raidIcon == 2) then
-            -- Circle Outcome
-            self.session.modeData.amountOwed = 0
-            self.session.modeData.raidIcon = "{Circle}"
-            self:ChatMessage("{Circle} Aww, it looks like " .. self.session.modeData.firstPlayerName .. " and ".. self.session.modeData.secondPlayerName .. " have to exchange hugs!")
-        elseif (raidIcon == 3) then
-            -- Diamond Outcome
-            self.session.modeData.loserName = self.session.modeData.secondPlayerName
-            self.session.modeData.raidIcon = "{Diamond}"
-            self:ChatMessage("{Diamond} It looks like " .. self.session.modeData.loserName .. " is feeling generous! ".. self.session.modeData.loserName .. ", /roll " .. self.db.global.game.wager .. " now to see how much you'll lose!")
-        elseif (raidIcon == 7) then
-            -- Cross Outcome
-            self.session.modeData.loserName = self.session.modeData.firstPlayerName
-            self.session.modeData.raidIcon = "{Cross}"
-            self:ChatMessage("{Cross} It looks like " .. self.session.modeData.loserName .. " is feeling generous! ".. self.session.modeData.loserName .. ", /roll " .. self.db.global.game.wager .. " now to see how much you'll lose!")
-        elseif (raidIcon == 8) then
-            -- Skull Outcome
-            self.session.modeData.loserName = self.session.modeData.firstPlayerName
-            self.session.modeData.amountOwed = self.db.global.game.wager
-            self.session.modeData.raidIcon = "{Skull}"
-            self:ChatMessage("{Skull} How generous! It looks like " .. self.session.modeData.loserName .. " will be donating the full wager amount!")
-        end
-        
-        -- If outcome does not require a roll for self.session.modeData.amountOwed, calculate results
-        if (self.session.modeData.amountOwed ~= nil) then
-            self:calculateResult()
-        else
-            self.session.modeData.currentRoll = self.db.global.game.wager
-        end
+function WGG.EXCHANGE:FinishExchange()
+    local players = self.session.players
+    for index, player in ipairs(players) do
+        player.roll = index
     end
+    self.session.modeData.phase = "done"
+    WGG:CheckSessionComplete()
 end
 
-WoWGoldGambler.EXCHANGE.calculateResult = function(self)
-    -- Calculation logic for the Exchange game mode. The game may end in a tie if the Circle outcome was chosen.
-    -- Winner: The winner is determined by the selected outcome
-    -- Loser: The loser is determined by the selected outcome
-    -- Payment Amount: Either the wager amount, or a rolled amount that is less than the wager
-    local winners = {}
-    local losers = {}
+function WGG.EXCHANGE:OnChat(text, name)
+    local modeData = self.session.modeData
+    local players = self.session.players
+    if modeData.phase ~= "icons" then return nil end
+    local first = modeData.firstIndex and players[modeData.firstIndex]
+    if not first or first.name ~= name then return nil end
+    if string.upper(U.trim(text)) == "STOP" then
+        self:StopExchangeIcons()
+        return true
+    end
+    return nil
+end
 
-    if (self.session.modeData.firstPlayerName == self.session.modeData.loserName) then
-        tinsert(winners, self.session.players[self.session.modeData.secondPlayerIndex])
-        tinsert(losers, self.session.players[self.session.modeData.firstPlayerIndex])
-    elseif (self.session.modeData.secondPlayerName == self.session.modeData.loserName) then
-        tinsert(winners, self.session.players[self.session.modeData.firstPlayerIndex])
-        tinsert(losers, self.session.players[self.session.modeData.secondPlayerIndex])
+function WGG.EXCHANGE:IsComplete()
+    return self.session.modeData.phase == "done"
+end
+
+function WGG.EXCHANGE:CalculateResult()
+    local modeData = self.session.modeData
+    local players = self.session.players
+    local first = modeData.firstIndex and players[modeData.firstIndex]
+    local second = modeData.secondIndex and players[modeData.secondIndex]
+    if not first or not second then
+        return { winners = {}, losers = {}, amountOwed = 0 }
     end
 
+    if modeData.outcome == "circle" then
+        return { winners = {}, losers = {}, amountOwed = 0, draw = true }
+    end
+
+    local debtor = modeData.debtor
+    local amount = modeData.amountOwed or 0
+    if not debtor or amount <= 0 then
+        return { winners = {}, losers = {}, amountOwed = 0 }
+    end
+
+    local winner = (debtor == first) and second or first
     return {
-        winners = winners,
-        losers = losers,
-        amountOwed = self.session.modeData.amountOwed
+        winners = { winner },
+        losers = { debtor },
+        amountOwed = amount,
+        icon = modeData.icon,
     }
 end
 
-WoWGoldGambler.EXCHANGE.setRecords = function(self)
-    -- Updates records for the Lottery game mode
-    self:mostFrequentExchangeResult()
-end
-
--- Game-mode specific records
-
-function WoWGoldGambler:mostFrequentExchangeResult()
-    local counts
-    local mostFrequentIcon
-    local currentIcon = self.session.modeData.raidIcon
-
-    if (self.db.global.stats.records.EXCHANGE["Most Frequent Result"] == nil) then
-        counts = {}
-    else
-        counts = self.db.global.stats.records.EXCHANGE["Most Frequent Result"].recordData
-        mostFrequentIcon = counts.mostFrequentIcon
-    end
-
-    if (counts[currentIcon] == nil) then
-        counts[currentIcon] = 1
-    else
-        counts[currentIcon] = counts[currentIcon] + 1
-    end
-
-    if (mostFrequentIcon == nil or counts[currentIcon] > counts[mostFrequentIcon]) then
-        counts.mostFrequentIcon = currentIcon
-    end
-
-    self.db.global.stats.records.EXCHANGE["Most Frequent Result"] = {
-        record = counts.mostFrequentIcon .. " (selected " .. self:formatInt(counts[counts.mostFrequentIcon]) .. " times)",
-        recordData = counts
-    }
+WGG.EXCHANGE.setRecords = function(self, result)
+    self:MostFrequentExchangeIcon(result)
 end

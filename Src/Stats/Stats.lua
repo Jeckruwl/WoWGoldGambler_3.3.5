@@ -1,244 +1,217 @@
--- Slash Command Handlers --
+--[[----------------------------------------------------------------------------
+    WoWGoldGambler - Statistiche
 
-function WoWGoldGambler:allStats()
-    -- Post all player stats in the db to the chat channel
-    WoWGoldGambler:reportStats()
-end
+    - statistiche di sessione e storiche (per giocatore, con alias)
+    - taglio del banco per giocatore
+    - comandi di correzione manuale delle statistiche
+----------------------------------------------------------------------------]]
 
-function WoWGoldGambler:sessionStats()
-    -- Post player stats from the current session to the chat channel
-    WoWGoldGambler:reportStats(true)
-end
+local ADDON_NAME, WGG = ...
 
-function WoWGoldGambler:joinStats(info, args)
-    -- Set up an alias of [newAlt] for [newMain]. Players with one or more aliases will have the aliased players' stats joined with their own at reporting time.
-    -- [newMain] and [newAlt] are parsed out of the given [args] via a string split on the space character
-    local newMain, newAlt = strsplit(" ", args)
+local L = WGG.L
+local C = WGG.Chat
+local U = WGG.Util
 
-    for main, aliases in pairs(self.db.global.stats.aliases) do
-        -- Check all aliases for all mains to ensure newMain and newAlt are not already associated with a main
-        for i = 1, #aliases do
-            -- newAlt is already an alias for someone else
-            if (aliases[i] == newAlt) then
-                self:Print("Unjoining " .. newAlt .. " from " .. main .. " so it can be joined with " .. newMain .. " instead.")
-                tremove(self.db.global.stats.aliases[main], i)
-            -- newMain is already an alias for someone else
-            elseif (aliases[i] == newMain) then
-                self:Print("Joining " .. newAlt .. " to " .. main .. " instead, as it is already joined with " .. newMain)
-                newMain = main
+-- ---------------------------------------------------------------------------
+-- Comandi
+-- ---------------------------------------------------------------------------
+
+function WGG:JoinStats(main, alt)
+    if not main or not alt then
+        self:Print("Usage: /wgg joinstats <main> <alt>")
+        return
+    end
+    local aliases = self.db.stats.aliases
+
+    for existingMain, list in pairs(aliases) do
+        for index = #list, 1, -1 do
+            if U.normalizeName(list[index]) == U.normalizeName(alt) then
+                self:Print("Unjoining " .. list[index] .. " from " .. existingMain .. " first.")
+                table.remove(list, index)
+            elseif U.normalizeName(list[index]) == U.normalizeName(main) then
+                main = existingMain
             end
         end
     end
 
-    -- Add an alias entry for newMain if one does not already exist
-    if (self.db.global.stats.aliases[newMain] == nil) then
-        self.db.global.stats.aliases[newMain] = {}
-    end
+    aliases[main] = aliases[main] or {}
+    aliases[main][#aliases[main] + 1] = alt
 
-    -- Add newAlt as an alias for newMain
-    tinsert(self.db.global.stats.aliases[newMain], newAlt)
-
-    -- If newAlt previously had aliases of its own, add them as aliases for newMain before removing them for newAlt
-    if (self.db.global.stats.aliases[newAlt] ~= nil) then
-        for i = 1, #self.db.global.stats.aliases[newAlt] do
-            self:Print("Joining " .. self.db.global.stats.aliases[newAlt][i] .. " to " .. newMain .. " as it was previously joined to " .. newAlt)
-            tinsert(self.db.global.stats.aliases[newMain], self.db.global.stats.aliases[newAlt][i])
+    if aliases[alt] then
+        for _, subAlias in ipairs(aliases[alt]) do
+            aliases[main][#aliases[main] + 1] = subAlias
         end
-
-        self.db.global.stats.aliases[newAlt] = nil
+        aliases[alt] = nil
     end
 
-    self:Print("Successfully joined [main] " .. newMain .. " and [alt] " .. newAlt .. ".")
+    self:Print("Joined [main] " .. main .. " and [alt] " .. alt .. ".")
+    self:SaveDB()
 end
 
-function WoWGoldGambler:unjoinStats(info, player)
-    -- Remove all aliases for [player] and ensure [player] isn't an alias for anyone else
-    for main, aliases in pairs(self.db.global.stats.aliases) do
-        if (main == player) then
-            self.db.global.stats.aliases[main] = nil
-            self:Print("Successfully unjoined " .. player .. " from all aliases.")
+function WGG:UnjoinStats(player)
+    if not player then
+        self:Print("Usage: /wgg unjoinstats <alt>")
+        return
+    end
+    local aliases = self.db.stats.aliases
+    for main, list in pairs(aliases) do
+        if U.normalizeName(main) == U.normalizeName(player) then
+            aliases[main] = nil
+            self:Print("Unjoined " .. player .. " from all aliases.")
         else
-            for i = 1, #aliases do
-                if (aliases[i] == player) then
-                    tremove(self.db.global.stats.aliases[main], i)
-
-                    -- If this was the only alias for the main, remove it from the alias list
-                    if (#self.db.global.stats.aliases[main] == 0) then
-                        self.db.global.stats.aliases[main] = nil
-                    end
-
-                    self:Print("Successfully unjoined " .. player .. " from " .. main .. ".")
-
-                    return
+            for index = #list, 1, -1 do
+                if U.normalizeName(list[index]) == U.normalizeName(player) then
+                    table.remove(list, index)
+                    self:Print("Unjoined " .. player .. " from " .. main .. ".")
+                    if #list == 0 then aliases[main] = nil end
                 end
             end
         end
     end
+    self:SaveDB()
 end
 
-function WoWGoldGambler:listAliases(info)
-    -- Prints out the list of all aliases to the user
-    for main, aliases in pairs(self.db.global.stats.aliases) do
-        local nameString = aliases[1]
-
-        for i = 2, #aliases do
-            nameString = nameString .. ", " .. aliases[i]    
-        end
-
-        self:Print("[main] " .. main .. " is merged with [alts] " .. nameString)
+function WGG:ListAliases()
+    local count = 0
+    for main, list in pairs(self.db.stats.aliases) do
+        count = count + 1
+        self:Print("[main] " .. main .. " is merged with [alts] " .. table.concat(list or {}, ", "))
     end
+    if count == 0 then self:Print("No aliases defined.") end
 end
 
-function WoWGoldGambler:updateStat(info, args)
-    -- Add [amount] to the [player]'s stats. Negative numbers can be used to subtract from [player]'s stats
-    -- [player] and [amount] are parsed out of the given [args] via a string split on the space character
-    local player, amount = strsplit(" ", args)
-
-    amount = tonumber(amount)
-
-    if (player ~= nil and amount ~= nil) then
-        local oldAmount = self.db.global.stats.player[player]
-
-        if (oldAmount == nil) then
-            oldAmount = 0
-        end
-
-        self:updatePlayerStat(player, amount)
-        self:Print("Successfully updated stats for " .. player .. " (" .. oldAmount .. " -> " .. self.db.global.stats.player[player] .. ")")
-    else
-        self:Print("Could not add given amount (" .. tostring(amount) .. ") to " .. tostring(player) .. "'s stats due to invalid input.")
+function WGG:UpdateStat(player, amount)
+    if not player or tonumber(amount) == nil then
+        self:Print("Usage: /wgg updatestat <player> <amount>")
+        return
     end
+    local before = self.db.stats.player[player] or 0
+    self:UpdatePlayerStat(player, tonumber(amount))
+    self:Print("Updated " .. player .. ": " .. U.formatNumber(before) .. " -> " ..
+        U.formatNumber(self.db.stats.player[player] or 0))
+    self:SaveDB()
 end
 
-function WoWGoldGambler:deleteStat(info, player)
-    -- Permanently delete the stats for the given [player]
-    if (self.db.global.stats.player[player] ~= nil) then
-        self.db.global.stats.player[player] = nil
+function WGG:DeleteStat(player)
+    if not player then
+        self:Print("Usage: /wgg deletestat <player>")
+        return
     end
-
-    if (self.session.stats.player[player] ~= nil) then
-        self.session.stats.player[player] = nil
-    end
-
-    self:Print("Successfully removed stats for " .. player .. ".")
+    self.db.stats.player[player] = nil
+    if self.session then self.session.stats.player[player] = nil end
+    self:Print("Removed stats for " .. player .. ".")
+    self:SaveDB()
 end
 
-function WoWGoldGambler:resetStats(info)
-    -- Deletes all stats!
-    self.db.global.stats = {
-        player = {},
-        aliases = {},
-        records = {},
-        house = 0
-    }
-
-    self.session.stats = {
-        player = {},
-        house = {}
-    }
-
+function WGG:ResetStats()
+    self.db.stats = { player = {}, aliases = {}, records = {}, house = 0 }
+    if self.session then self.session.stats = { player = {}, house = {} } end
     self:Print("Stats have been reset!")
+    self:SaveDB()
 end
 
--- Implementation --
+-- ---------------------------------------------------------------------------
+-- Ban
+-- ---------------------------------------------------------------------------
 
-function WoWGoldGambler:updatePlayerStat(playerName, amount)
-    -- Update a given player's stats by adding the given amount
-    if (self.db.global.stats.player[playerName] == nil) then
-        self.db.global.stats.player[playerName] = 0
+function WGG:BanPlayer(name)
+    if not name or name == "" then
+        self:Print("Usage: /wgg ban <name>")
+        return
     end
-
-    if (self.session.stats.player[playerName] == nil) then
-        self.session.stats.player[playerName] = 0
+    for _, banned in ipairs(self.db.bannedPlayers) do
+        if U.normalizeName(banned) == U.normalizeName(name) then
+            self:Print(name .. " is already banned!")
+            return
+        end
     end
-
-    self.db.global.stats.player[playerName] = self.db.global.stats.player[playerName] + amount
-    self.session.stats.player[playerName] = self.session.stats.player[playerName] + amount
+    self.db.bannedPlayers[#self.db.bannedPlayers + 1] = name
+    self:Print(name .. " has been added to the ban list.")
+    self:SaveDB()
 end
 
-function WoWGoldGambler:reportStats(sessionFlag)
-    -- Post all player stats to the chat channel, ordered from highest winnings to lowest losings.
-    -- If the sessionFlag is true, print session stats instead of all-time stats and track house stats per-player
-    local sortedPlayers = {}
-    local stats = {}
-    local houseStats = {}
-    local houseTotal = 0
-
-    -- Create a copy of the appropriate stats
-    if (sessionFlag) then
-        for player, winnings in pairs(self.session.stats.player) do
-            stats[player] = winnings
-        end
-
-        for player, owings in pairs(self.session.stats.house) do
-            houseStats[player] = owings
-            houseTotal = houseTotal + owings
-        end
-    else
-        for player, winnings in pairs(self.db.global.stats.player) do
-            stats[player] = winnings
+function WGG:UnbanPlayer(name)
+    if not name or name == "" then
+        self:Print("Usage: /wgg unban <name>")
+        return
+    end
+    local list = self.db.bannedPlayers
+    for index = #list, 1, -1 do
+        if U.normalizeName(list[index]) == U.normalizeName(name) then
+            table.remove(list, index)
+            self:Print(name .. " has been removed from the ban list.")
+            self:SaveDB()
+            return
         end
     end
+    self:Print(name .. " is not on the ban list.")
+end
 
-    -- Merge alias player stats into their mains
-    for player, _ in pairs(stats) do
-        if (self.db.global.stats.aliases[player] ~= nil) then
-            for i = 1, #self.db.global.stats.aliases[player] do
-                local alias = self.db.global.stats.aliases[player][i]
+function WGG:ListBans()
+    local list = self.db.bannedPlayers
+    if #list == 0 then
+        self:Print("The ban list is empty.")
+        return
+    end
+    self:Print("Banned players:")
+    for _, name in ipairs(list) do self:Print(" - " .. name) end
+end
 
-                if (stats[alias] ~= nil) then
-                    stats[player] = stats[player] + stats[alias]
-                    stats[alias] = nil
+-- ---------------------------------------------------------------------------
+-- Report
+-- ---------------------------------------------------------------------------
 
-                    if (houseStats[alias] ~= nil) then
-                        if (houseStats[player] == nil) then
-                            houseStats[player] = 0
-                        end
-
-                        houseStats[player] = houseStats[player] + houseStats[alias]
-                        houseStats[alias] = nil
-                    end
+--- Unisce le statistiche degli alias nel main.
+local function mergeAliases(stats, aliases)
+    for main, list in pairs(aliases) do
+        if stats[main] ~= nil then
+            for _, alt in ipairs(list) do
+                if stats[alt] ~= nil then
+                    stats[main] = stats[main] + stats[alt]
+                    stats[alt] = nil
                 end
             end
         end
     end
+end
 
-    -- Add all players with stats to the sortedPlayers array
-    for player, winnings in pairs(stats) do
-        if winnings ~= nil then
-            tinsert(sortedPlayers, player)
-        end
-    end
-
-    -- Sort the sortedPlayers array by their winnings
-    -- BUG: When using ChatMessage on the guild channel, the messages lose their order. This appears to be an issue with the Blizzard API
-    -- To work around this, we would have to confirm each stat has been sent before sending the next one. Seems like a lot of work.
-    table.sort(sortedPlayers, function(a, b)
-        return stats[a] > stats[b]
-    end)
-
-    -- Post the stats to the chat channel
-    if (sessionFlag) then
-        self:ChatMessage("-- WoWGoldGambler Session Stats --")
-        self:ChatMessage("The house has taken " .. self:formatInt(houseTotal) .. " gold!")
+function WGG:ReportStats(sessionOnly)
+    local source, houseSource, houseTotal
+    if sessionOnly then
+        source = self.session.stats.player
+        houseSource = self.session.stats.house
+        houseTotal = 0
+        for _, amount in pairs(houseSource) do houseTotal = houseTotal + amount end
+        C:Send(L("STATS_SESSION"))
+        C:Send(L("STATS_HOUSE", U.formatNumber(houseTotal)))
     else
-        self:ChatMessage("-- WoWGoldGambler All Time Stats --")
-        self:ChatMessage("The house has taken " .. self:formatInt(self.db.global.stats.house) .. " gold!")
+        source = self.db.stats.player
+        houseSource = {}
+        houseTotal = self.db.stats.house
+        C:Send(L("STATS_ALL"))
+        C:Send(L("STATS_HOUSE", U.formatNumber(houseTotal)))
     end
 
-    for i = 1, #sortedPlayers do
-        local amount = stats[sortedPlayers[i]]
-        local wonOrLost = " has won "
+    local stats = {}
+    for player, amount in pairs(source) do stats[player] = amount end
+    mergeAliases(stats, self.db.stats.aliases)
 
-        if (amount < 0) then
-            wonOrLost = " has lost "
-            amount = amount * -1
-        end
+    local players = {}
+    for player in pairs(stats) do players[#players + 1] = player end
+    if #players == 0 then
+        C:Send(L("STATS_EMPTY"))
+        return
+    end
 
-        if (houseStats[sortedPlayers[i]] ~= nil) then
-            self:ChatMessage(i .. ". " .. sortedPlayers[i] .. wonOrLost .. self:formatInt(amount) .. " gold and owes the guild bank " .. houseStats[sortedPlayers[i]] .. " gold!")
-        else
-            self:ChatMessage(i .. ". " .. sortedPlayers[i] .. wonOrLost .. self:formatInt(amount) .. " gold!")
+    table.sort(players, function(a, b) return stats[a] > stats[b] end)
+    for index, player in ipairs(players) do
+        local amount = stats[player]
+        local verb = amount >= 0 and L("STATS_WON") or L("STATS_LOST")
+        local suffix = ""
+        if houseSource[player] then
+            suffix = L("STATS_HOUSE_OWED", U.formatNumber(houseSource[player]))
         end
+        C:Send(string.format("%d. %s has %s %s%s", index, player, verb,
+            U.formatNumber(math.abs(amount)) .. "g", suffix))
     end
 end

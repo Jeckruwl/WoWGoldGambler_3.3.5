@@ -1,24 +1,31 @@
-## Interface: 120000
+## Interface: 30300
 ## Title: WoWGoldGambler
-## Author: Ormannishe
-## Version: v2.1.1
-## Notes: May RNG be ever in your favor.
+## Notes: Gambling for party, raid and guild - WotLK 3.3.5a edition.
+## Notes-itIT: Gioco d'azzardo per party, raid e gilda - edizione WotLK 3.3.5a.
+## Author: Ormannishe (WotLK port)
+## Version: 3.0.0-wotlk
 ## SavedVariables: WoWGoldGamblerDB
-## OptionalDeps: Ace3
-## X-Embeds: Ace3
+## SavedVariablesPerCharacter: WoWGoldGamblerCharDB
+## X-Category: MiniGame
+## IconTexture: Interface\Icons\inv_misc_coin_17
 
-embeds.xml
+Src\Core\Locale.lua
+Src\Core\Util.lua
+Src\Core\Chat.lua
+Src\Core\Core.lua
+Src\UI\Widgets.lua
+Src\UI\MainFrame.lua
+Src\UI\Inspect.lua
 
-Src/WoWGoldGambler.lua
-Src/GameMode/Defaults.lua
-Src/GameMode/Chicken.lua
-Src/GameMode/Classic.lua
-Src/GameMode/Coinflip.lua
-Src/GameMode/Lottery.lua
-Src/GameMode/PriceIsRight.lua
-Src/GameMode/Poker.lua
-Src/GameMode/DeathRoll.lua
-Src/GameMode/Exchange.lua
-Src/Stats/Stats.lua
-Src/Stats/Records.lua
-Src/ui.lua
+Src\GameMode\Defaults.lua
+Src\GameMode\Classic.lua
+Src\GameMode\Coinflip.lua
+Src\GameMode\Lottery.lua
+Src\GameMode\PriceIsRight.lua
+Src\GameMode\Chicken.lua
+Src\GameMode\DeathRoll.lua
+Src\GameMode\Exchange.lua
+Src\GameMode\Poker.lua
+
+Src\Stats\Stats.lua
+Src\Stats\Records.lua

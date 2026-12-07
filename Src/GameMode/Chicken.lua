@@ -1,200 +1,171 @@
--- Chicken Game Mode --
-WoWGoldGambler.CHICKEN = {}
+--[[----------------------------------------------------------------------------
+    Chicken
+    Ogni giocatore tira quanto vuole (somma dei tiri). Chi supera la puntata
+    "busta" e perde automaticamente. Chi vuole fermarsi scrive -1 in chat.
 
--- Default Game Start
-WoWGoldGambler.CHICKEN.gameStart = WoWGoldGambler.DEFAULT.gameStart
+    Vincitori: chi ha il totale piu' alto senza sforare.
+    Perdenti : tutti quelli che hanno bustato. Se nessuno ha bustato, chi ha
+               il totale piu' basso.
+    Pagamento: puntata intera se qualcuno ha bustato, altrimenti la differenza
+               tra il totale piu' basso e quello piu' alto.
+----------------------------------------------------------------------------]]
 
--- Default Registration
-WoWGoldGambler.CHICKEN.register = WoWGoldGambler.DEFAULT.register
+local ADDON_NAME, WGG = ...
 
-WoWGoldGambler.CHICKEN.startRolls = function(self)
-    -- Informs players that the registration phase has ended and determines the roll amount (50% - 120% of the wager amount)
-    self:ChatMessage("Registration has ended. The bust amount is " ..  self:formatInt(self.db.global.game.wager) ..". Deciding the roll amount...")
+local L = WGG.L
+local C = WGG.Chat
+local U = WGG.Util
 
-    self.session.modeData.currentRoll = math.floor(self.db.global.game.wager * (math.random(50, 120) / 100))
+WGG.CHICKEN = {}
 
-    self:ChatMessage("All players /roll " .. self.session.modeData.currentRoll .. " now! Be careful not to bust!")
-
-    for i = 1, #self.session.players do
-        self.session.players[i].rollTotal = 0
-        self.session.players[i].numRolls = 0
-    end
+function WGG.CHICKEN:OnGameStart()
+    C:Send("Chicken: roll as much as you dare without going over the wager. Type -1 when you want to lock in.")
 end
 
-WoWGoldGambler.CHICKEN.recordRoll = function(self, playerName, actualRoll, minRoll, maxRoll)
-    -- If a registered player rolled the correct amount and has not opted out of rolling, add the roll amount to their rollTotal
-    -- If their rollTotal exceeds the wager amount, they bust and cannot continue rolling
-    if (tonumber(minRoll) == 1 and tonumber(maxRoll) == self.session.modeData.currentRoll) then
-        for i = 1, #self.session.players do
-            if (self.session.players[i].name == playerName and self.session.players[i].roll == nil) then
-                self.session.players[i].rollTotal = self.session.players[i].rollTotal + tonumber(actualRoll)
-                self.session.players[i].numRolls = self.session.players[i].numRolls + 1
+function WGG.CHICKEN:OnStartRolls()
+    local wager = math.max(self.db.game.wager, 10)
+    -- importo di ogni singolo tiro: 10%-40% della puntata, cosi' servono
+    -- diversi tiri per avvicinarsi al limite
+    local amount = math.floor(wager * (math.random(10, 40) / 100))
+    if amount < 1 then amount = 1 end
 
-                if (self.session.players[i].rollTotal > self.db.global.game.wager) then
-                    self:ChatMessage("BUST! " .. self.session.players[i].name .. " has exceeded the maximum roll amount!")
-                    self.session.players[i].roll = self.session.players[i].rollTotal
-                else
-                    self:ChatMessage(self.session.players[i].name .. ", your total roll so far is " .. self:formatInt(self.session.players[i].rollTotal) .. ". Keep rolling or lock in your roll by typing '-1' in chat.")
-                end
+    self.session.modeData.currentRoll = amount
+    self.session.modeData.locked = self.session.modeData.locked or {}
 
-                return
-            end
+    for _, player in ipairs(self.session.players) do
+        player.roll = nil
+        player.rollTotal = 0
+        player.numRolls = 0
+        player.bust = false
+        player.locked = false
+    end
+
+    -- la puntata e' il limite di "bust"
+    self.session.modeData.bustAmount = wager
+    C:Send("Registration closed. The bust amount is " .. U.formatNumber(wager) ..
+        "g. All players /roll " .. U.formatNumber(amount) .. " now! Don't bust!")
+end
+
+function WGG.CHICKEN:RecordRoll(name, value, minValue, maxValue)
+    local amount = self.session.modeData.currentRoll
+    if not amount then return nil end
+    if tonumber(maxValue) ~= amount then return nil end
+
+    local player = self:FindPlayer(name)
+    if not player or player.locked then return nil end
+    if player.bust then return nil end
+
+    player.rollTotal = (player.rollTotal or 0) + tonumber(value)
+    player.numRolls = (player.numRolls or 0) + 1
+    player.roll = player.rollTotal
+
+    if player.rollTotal > (self.session.modeData.bustAmount or self.db.game.wager) then
+        player.bust = true
+        player.locked = true
+        C:Send("BUST! " .. player.name .. " went over the bust amount with " ..
+            U.formatNumber(player.rollTotal) .. "g!")
+    else
+        C:Send(player.name .. ", your total is " .. U.formatNumber(player.rollTotal) ..
+            "g. Keep rolling or type -1 to lock in.")
+    end
+    self:CheckChickenComplete()
+    return true
+end
+
+function WGG.CHICKEN:OnChat(text, name)
+    if U.trim(text) == "-1" then
+        local player = self:FindPlayer(name)
+        if not player then return nil end
+        if player.locked then return true end
+        player.locked = true
+        player.roll = player.rollTotal or 0
+        C:Send(player.name .. " locked in with " .. U.formatNumber(player.roll) .. "g!")
+        self:CheckChickenComplete()
+        return true
+    end
+    return nil
+end
+
+function WGG.CHICKEN:CheckChickenComplete()
+    local allDone = true
+    for _, player in ipairs(self.session.players) do
+        if not player.locked then
+            allDone = false
         end
     end
-end
-
--- During this game mode, we continue listening to chat messages during the rolling phase
--- Players will use the chat to let us know when they're done rolling
-WoWGoldGambler.CHICKEN.handleChatMessage = function(self, text, playerName, playerRealm)
-    -- If a registered player who has not yet locked in their roll enters "-1" in the chat, lock in their roll
-    if (text == "-1") then
-        for i = 1, #self.session.players do
-            if (self.session.players[i].name == playerName and self.session.players[i].roll == nil) then
-                self.session.players[i].roll = self.session.players[i].rollTotal
-                self:ChatMessage(self.session.players[i].name .. " is done rolling!")
-
-                if (#self:checkPlayerRolls() == 0) then
-                    self:calculateResult()
-                end
-
-                return
-            end
-        end
+    if allDone and #self.session.players > 0 then
+        -- attenzione: qui self e' la modalita'. Il flusso completo (verifica,
+        -- calcolo, fine partita, statistiche) e' del core.
+        WGG.CalculateResult(WGG)
     end
 end
 
-WoWGoldGambler.CHICKEN.calculateResult = function(self)
-    -- Calculation logic for the Chicken game mode. Ties are allowed.
-    -- Winner: The player(s) with the highest roll while not being larger than the wager amount
-    -- Loser: ALL player(s) who's roll is higher than the wager amount. If no player's roll exceeds the wager amount, then the player(s) with the lowest roll.
-    -- Payment Amount: The wager amount OR if no player's roll exceeds the wager amount, the difference between the losing and winning rolls
-    local winners = {}
-    local losers = {}
-    local bestRoll = 0
-    local worstRoll = self.db.global.game.wager
-    local amountOwed = 0
+function WGG.CHICKEN:IsComplete()
+    return false   -- la chiusura la decide CheckChickenComplete via chat/tiri
+end
 
-    for i = 1, #self.session.players do
-        if (self.session.players[i].roll > self.db.global.game.wager) then
-            -- If this is the first time encountering a roll which exceeds the wager amount, clear the loser list. Players who roll below the wager amount can no longer lose.
-            if (worstRoll > 0) then
-                losers = {}
-                worstRoll = 0
-            end
+function WGG.CHICKEN:CalculateResult()
+    local wager = self.db.game.wager
+    local winners, losers = {}, {}
+    local best, worst
+    local anyBust = false
 
-            tinsert(losers, self.session.players[i])
+    for _, player in ipairs(self.session.players) do
+        if player.bust then
+            anyBust = true
+            losers[#losers + 1] = player
         else
-            -- Tied Winner
-            if (self.session.players[i].roll == bestRoll) then
-                tinsert(winners, self.session.players[i])
+            local total = player.roll or 0
+            if best == nil or total > best then
+                best = total
+                winners = { player }
+            elseif total == best then
+                winners[#winners + 1] = player
             end
 
-            -- New Winner
-            if (self.session.players[i].roll > bestRoll) then
-                winners = {self.session.players[i]}
-                bestRoll = self.session.players[i].roll
-            end
-
-            -- Tied Loser
-            if (self.session.players[i].roll == worstRoll) then
-                tinsert(losers, self.session.players[i])
-            end
-
-            -- New Loser
-            if (self.session.players[i].roll < worstRoll) then
-                losers = {self.session.players[i]}
-                worstRoll = self.session.players[i].roll
+            if worst == nil or total < worst then
+                worst = total
+                losers = { player }
+            elseif total == worst then
+                losers[#losers + 1] = player
             end
         end
     end
 
-    -- Handle the special case where everyone is tied.
-    if (#winners > 0 and #losers > 0 and winners[1].name == losers[1].name) then
+    -- se qualcuno ha bustato, i perdenti sono SOLO i bustati
+    if anyBust then
+        losers = {}
+        for _, player in ipairs(self.session.players) do
+            if player.bust then losers[#losers + 1] = player end
+        end
+    end
+    self.session.modeData.anyBust = anyBust
+
+    if #winners > 0 and #losers > 0 and winners[1] == losers[1]
+        and winners[1].roll == losers[1].roll then
+        -- tutti pari e nessuno ha bustato
         winners = {}
+        losers = {}
     end
 
-    if (#winners > 0 and #losers > 0) then
-        if (losers[1].roll > self.db.global.game.wager) then
-            -- If a player exceeded the wager amount, they owe the full amount split among all winners
-            amountOwed = math.floor(self.db.global.game.wager / #winners)
+    local amountOwed = 0
+    if #winners > 0 and #losers > 0 then
+        if anyBust then
+            amountOwed = math.floor((self.session.modeData.bustAmount or wager) / #winners)
         else
-            -- If no player exceeded the wager amount, they owe the difference between the winning and losing rolls, split among all winners
-            amountOwed = math.floor((winners[1].roll - losers[1].roll) / #winners)
+            amountOwed = math.floor(((winners[1].roll or 0) - (losers[1].roll or 0)) / #winners)
         end
     end
 
     return {
         winners = winners,
         losers = losers,
-        amountOwed = amountOwed
+        amountOwed = amountOwed,
+        anyBust = anyBust,
     }
 end
 
-WoWGoldGambler.CHICKEN.setRecords = function(self)
-    -- Updates records for the Chicken game mode and reports when records are broken
-    self:biggestBustRecord()
-    self:mostRollsRecord()
-end
-
--- Game-mode specific records
-
-function WoWGoldGambler:biggestBustRecord()
-    -- This record can only be broken if the losers busted
-    if (self.session.result.losers ~= nil and #self.session.result.losers > 0 and
-        self.session.result.losers[1].roll > self.db.global.game.wager) then
-
-        local worstDiff = self.session.result.losers[1].roll - self.db.global.game.wager
-        local loserName = self.session.result.losers[1].name
-
-        for i = 2, #self.session.result.losers do
-            local diff = self.session.result.losers[i].roll - self.db.global.game.wager
-
-            if (diff > worstDiff) then
-                worstDiff = diff
-                loserName = self.session.result.losers[i].name
-            elseif (diff == worstDiff) then
-                -- It's possible multiple losers broke the record with the same roll, in which case they are all record holders
-                loserName = loserName .. ", " .. self.session.result.losers[i].name
-            end
-        end
-
-        if (self.db.global.stats.records.CHICKEN["Biggest Bust"] == nil or
-            worstDiff > self.db.global.stats.records.CHICKEN["Biggest Bust"].record) then
-
-            self.db.global.stats.records.CHICKEN["Biggest Bust"] = {
-                record = worstDiff,
-                holders = loserName
-            }
-
-            self:NewRecordMessage("New Record! That was the biggest Chicken bust I've ever seen! " .. loserName .. ", you were over the bust amount by " .. self:formatInt(worstDiff) .. "!")
-        end
-    end
-end
-
-function WoWGoldGambler:mostRollsRecord()
-    local mostRolls = self.session.players[1].numRolls
-    local playerName = self.session.players[1].name
-
-        for i = 2, #self.session.players do
-            local rolls = self.session.players[i].numRolls
-
-            if (rolls > mostRolls) then
-                mostRolls = rolls
-                playerName = self.session.players[i].name
-            elseif (rolls == mostRolls) then
-                -- It's possible multiple players broke the record with the same number of roll, in which case they are all record holders
-                playerName = playerName .. ", " .. self.session.players[i].name
-            end
-        end
-
-        if (self.db.global.stats.records.CHICKEN["Most Rolls"] == nil or
-            mostRolls > self.db.global.stats.records.CHICKEN["Most Rolls"].record) then
-
-            self.db.global.stats.records.CHICKEN["Most Rolls"] = {
-                record = mostRolls,
-                holders = playerName
-            }
-
-            self:NewRecordMessage("New Record! That was the highest number of rolls I've ever seen in a game of Chicken! " .. playerName .. ", you rolled " .. mostRolls .. " times!")
-        end
+WGG.CHICKEN.setRecords = function(self, result)
+    self:BiggestBustRecord(result)
+    self:MostRollsRecord(result)
 end

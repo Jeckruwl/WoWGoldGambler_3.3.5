@@ -1,118 +1,100 @@
--- Price Is Right Game Mode--
-WoWGoldGambler["PRICE IS RIGHT"] = {}
+--[[----------------------------------------------------------------------------
+    Price Is Right
+    Ogni giocatore puo' /roll liberamente. Il "prezzo" e' la puntata.
+      - vince chi si avvicina di piu' al prezzo senza superarlo
+      - perde chi e' piu' lontano dal prezzo (sotto o sopra)
+      - pagamento: distanza del perdente dal prezzo, al massimo la puntata
+    In caso di pareggio si rifa' il giro tra i pari merito.
+----------------------------------------------------------------------------]]
 
--- Default Game Start
-WoWGoldGambler["PRICE IS RIGHT"].gameStart = WoWGoldGambler.DEFAULT.gameStart
+local ADDON_NAME, WGG = ...
 
--- Default Registration
-WoWGoldGambler["PRICE IS RIGHT"].register = WoWGoldGambler.DEFAULT.register
+local L = WGG.L
+local C = WGG.Chat
+local U = WGG.Util
 
-WoWGoldGambler["PRICE IS RIGHT"].startRolls = function(self)
-    -- Informs players that the registration phase has ended. Performs a /roll of the wager amount to set the 'price'
-    self:ChatMessage("Registration has ended. All players /roll whatever amount you want now! The price is " .. self:formatInt(self.db.global.game.wager) .. ". Be careful not to go over!")
+WGG["PRICE IS RIGHT"] = {}
+
+WGG["PRICE IS RIGHT"].OnGameStart = function(self)
+    C:Send("Price Is Right: roll any amount. The price is " ..
+        U.formatNumber(self.db.game.wager) .. "g. Don't go over!")
 end
 
-WoWGoldGambler["PRICE IS RIGHT"].recordRoll = function(self, playerName, actualRoll, minRoll, maxRoll)
-    -- If a registered player made any roll with a minRoll of 1 and has not yet rolled, record the roll
-    if (tonumber(minRoll) == 1) then
-        for i = 1, #self.session.players do
-            if (self.session.players[i].name == playerName and self.session.players[i].roll == nil) then
-                self.session.players[i].roll = tonumber(actualRoll)
+WGG["PRICE IS RIGHT"].OnStartRolls = function(self)
+    C:Send("All players /roll any amount now! The price is " ..
+        U.formatNumber(self.db.game.wager) .. "g. Be careful not to go over!")
+end
+
+WGG["PRICE IS RIGHT"].RecordRoll = function(self, name, value, minValue, maxValue)
+    return self:AcceptRoll(name, value, minValue, maxValue, 1, nil)
+end
+
+WGG["PRICE IS RIGHT"].AmountOwed = function(self, winners, losers)
+    local price = self.db.game.wager
+    local loser = losers[1]
+    if not loser then return 0 end
+    return math.min(math.abs((loser.roll or price) - price), price)
+end
+
+WGG["PRICE IS RIGHT"].OnTieRound = function(self)
+    C:Send("Tie breaker! " .. U.nameList(self:NamesOf(self.session.players)) ..
+        " /roll any amount now! The price is still " .. U.formatNumber(self.db.game.wager) .. "g!")
+end
+
+WGG["PRICE IS RIGHT"].CalculateResult = function(self)
+    local price = self.db.game.wager
+    local players = self.session.players
+    if #players < 2 then
+        return { winners = {}, losers = {}, amountOwed = 0 }
+    end
+
+    local bestDiff, worstDiff = nil, nil
+    local winners, losers = {}, {}
+
+    for _, player in ipairs(players) do
+        local roll = player.roll or 0
+        local diff = math.abs(roll - price)
+
+        -- vincitori: solo chi non supera il prezzo
+        if roll <= price then
+            if bestDiff == nil or diff < bestDiff then
+                bestDiff = diff
+                winners = { player }
+            elseif diff == bestDiff then
+                winners[#winners + 1] = player
             end
         end
-    end
-end
 
-WoWGoldGambler["PRICE IS RIGHT"].calculateResult = function(self)
-    -- Calculation logic for the Price Is Right game mode. A tie-breaker round will resolve ties.
-    -- Winner: The player who rolled closest to the price without going over
-    -- Loser: The player who's roll was furthest from the price (either over or under)
-    -- Payment Amount: The difference between the loser's roll and the 'price', up to the wager amount
-    local winners = {}
-    local losers = {}
-    local smallestDiff = 1000000 -- The biggest number that can be rolled is /roll 999999
-    local biggestDiff = 0
-
-    for i = 1, #self.session.players do
-        local playerRoll = self.session.players[i].roll
-        local playerDiff = math.abs(playerRoll - self.db.global.game.wager)
-
-        -- Tied Winner
-        if (playerDiff == smallestDiff and playerRoll <= self.db.global.game.wager) then
-            tinsert(winners, self.session.players[i])
-        end
-
-        -- New Winner
-        if (playerDiff < smallestDiff and playerRoll <= self.db.global.game.wager) then
-            winners = {self.session.players[i]}
-            smallestDiff = playerDiff
-        end
-
-        -- Tied Loser
-        if (playerDiff == biggestDiff) then
-            tinsert(losers, self.session.players[i])
-        end
-
-        -- New Loser
-        if (playerDiff > biggestDiff) then
-            losers = {self.session.players[i]}
-            biggestDiff = playerDiff
+        if worstDiff == nil or diff > worstDiff then
+            worstDiff = diff
+            losers = { player }
+        elseif diff == worstDiff then
+            losers[#losers + 1] = player
         end
     end
 
-    -- In a scenario where all players tie, it's possible to run in to this edge case. Void out the losers so the round can end in a draw.
-    if (#winners > 0 and
-        #losers > 0 and
-        winners[1].name == losers[1].name) then
-        losers = {}
-    end
-
-    return {
+    local result = {
         winners = winners,
         losers = losers,
-        amountOwed = math.min(biggestDiff, self.db.global.game.wager)
+        amountOwed = math.min(worstDiff or 0, price),
     }
-end
 
-WoWGoldGambler["PRICE IS RIGHT"].detectTie = function(self)
-    -- Output a message to the chat channel informing players of a tie (and which end the tie is on)
-    if (#self.session.result.winners > 1) then
-        self:ChatMessage("High end tie breaker! " .. self:makeNameString(self.session.players) .. " /roll whatever you want now! The price is still " .. self:formatInt(self.db.global.game.wager) .. "!")
-    elseif (#self.session.result.losers > 1) then
-        self:ChatMessage("Low end tie breaker! " .. self:makeNameString(self.session.players) .. " /roll whatever you want now! The price is still " .. self:formatInt(self.db.global.game.wager) .. "!")
-    end
-end
-
-WoWGoldGambler["PRICE IS RIGHT"].setRecords = function(self)
-    -- Updates records for the Price Is Right game mode and reports when records are broken
-    self:biggestPriceDiff()
-end
-
--- Game-mode specific records
-
-function WoWGoldGambler:biggestPriceDiff()
-    if (self.session.result.losers ~= nil and #self.session.result.losers > 0) then
-        local loserRoll = self.session.result.losers[1].roll
-        local loserName = self.session.result.losers[1].name
-        local loserDiff = math.abs(loserRoll - self.db.global.game.wager)
-    
-        if (self.db.global.stats.records["PRICE IS RIGHT"]["Furthest From Price"] == nil or
-            loserDiff > self.db.global.stats.records["PRICE IS RIGHT"]["Furthest From Price"].recordData) then
-                local record
-    
-                if (loserRoll < self.db.global.game.wager) then
-                    record = "Under by " .. loserDiff
-                else
-                    record = "Over by " .. loserDiff
-                end
-    
-            self.db.global.stats.records["PRICE IS RIGHT"]["Furthest From Price"] = {
-                record = record,
-                holders = loserName,
-                recordData = loserDiff
-            }
-    
-            self:NewRecordMessage("New Record! That was the worst Price Is Right roll I've ever seen! " .. loserName .. ", you were off by " .. self:formatInt(loserDiff) .. "!")
+    if not self.session.pendingTie then
+        if #winners == 0 then
+            -- tutti sopra il prezzo: nessun vincitore, resta solo il perdente
+            result.amountOwed = math.min(worstDiff or 0, price)
+        elseif #winners > 1 then
+            result.tie = "winners"
+            result.tiePlayers = winners
+        elseif #losers > 1 then
+            result.tie = "losers"
+            result.tiePlayers = losers
         end
     end
+
+    return result
+end
+
+WGG["PRICE IS RIGHT"].setRecords = function(self, result)
+    self:BiggestPriceDiff(result)
 end

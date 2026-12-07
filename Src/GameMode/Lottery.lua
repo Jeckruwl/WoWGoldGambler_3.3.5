@@ -1,88 +1,74 @@
--- Lottery Game Mode --
-WoWGoldGambler.LOTTERY = {}
+--[[----------------------------------------------------------------------------
+    Lottery
+    Il dealer estrae un numero (1..#giocatori). Chi ha quel numero di ticket
+    vince, tutti gli altri pagano. Nessun /roll manuale richiesto.
+----------------------------------------------------------------------------]]
 
--- Default Game Start
-WoWGoldGambler.LOTTERY.gameStart = WoWGoldGambler.DEFAULT.gameStart
+local ADDON_NAME, WGG = ...
 
--- Default Registration
-WoWGoldGambler.LOTTERY.register = WoWGoldGambler.DEFAULT.register
+local L = WGG.L
+local C = WGG.Chat
+local U = WGG.Util
 
-WoWGoldGambler.LOTTERY.startRolls = function(self)
-    -- Informs players that the registration phase has ended. Performs a /roll for the number of players to determine the winner
-    self:ChatMessage("Registration has ended. Drawing the winning ticket...")
-    self:rollMe(#self.session.players)
+WGG.LOTTERY = {}
+
+function WGG.LOTTERY:OnGameStart()
+    C:Send("Lottery! A numbered ticket will be drawn for every player who joined.")
 end
 
-WoWGoldGambler.LOTTERY.recordRoll = function(self, playerName, actualRoll, minRoll, maxRoll)
-    -- If the dealer performed a /roll for the number of players, record it as the result of the lottery round
-    if (self.session.dealer.name == playerName and self.session.modeData.lotteryResult == nil and tonumber(minRoll) == 1 and tonumber(maxRoll) == #self.session.players) then
-        local winnerIndex = tonumber(actualRoll)
-
-        self.session.modeData.lotteryResult = winnerIndex
-
-        self:ChatMessage("The winning ticket is " .. actualRoll .. "! Congratulations " .. self.session.players[winnerIndex].name .. "!")
-    
-        -- Since all players must have a recorded roll for the game to end, simply give players a default roll
-        for i = 1, #self.session.players do
-            self.session.players[i].roll = i
-        end
+function WGG.LOTTERY:OnStartRolls()
+    local players = self.session.players
+    local count = #players
+    self.session.modeData.draw = nil
+    for index, player in ipairs(players) do
+        player.ticket = index
+        player.roll = nil
     end
+    C:Send("Registration closed: " .. count .. " tickets in the hat. Drawing...")
+
+    -- L'estrazione la facciamo con una chiamata a RandomRoll del dealer cosi'
+    -- il risultato e' visibile a tutti in chat (e non calcolato in locale).
+    C:Roll(1, count)
 end
 
-WoWGoldGambler.LOTTERY.calculateResult = function(self)
-    -- Calculation logic for the Lottery game mode. Ties are permitted.
-    -- Winner: The player who's number was drawn
-    -- Loser: ALL players who did not have their number drawn
-    -- Payment Amount: The wager amount
-    local winners = {}
-    local losers = {}
+function WGG.LOTTERY:RecordRoll(name, value, minValue, maxValue)
+    local modeData = self.session.modeData
+    if modeData.draw ~= nil then return nil end
+    if not self:IsDealer(name) then return nil end
+    if tonumber(maxValue) ~= #self.session.players then return nil end
 
-    for i = 1, #self.session.players do
-        if (i == self.session.modeData.lotteryResult) then
-            tinsert(winners, self.session.players[i])
+    modeData.draw = tonumber(value)
+    C:Send("The winning ticket is " .. modeData.draw .. "! Congratulations " ..
+        (self.session.players[modeData.draw] and self.session.players[modeData.draw].name or "?") .. "!")
+
+    -- tutti hanno "tirato" per permettere al motore di chiudere il round
+    for index, player in ipairs(self.session.players) do
+        player.roll = index
+    end
+    return true
+end
+
+function WGG.LOTTERY:IsComplete()
+    return self.session.modeData.draw ~= nil
+end
+
+function WGG.LOTTERY:CalculateResult()
+    local draw = self.session.modeData.draw
+    local winners, losers = {}, {}
+    for index, player in ipairs(self.session.players) do
+        if index == draw then
+            winners[#winners + 1] = player
         else
-            tinsert(losers, self.session.players[i])
+            losers[#losers + 1] = player
         end
     end
-
     return {
         winners = winners,
         losers = losers,
-        amountOwed = self.db.global.game.wager
+        amountOwed = self.db.game.wager,
     }
 end
 
-WoWGoldGambler.LOTTERY.setRecords = function(self)
-    -- Updates records for the Lottery game mode
-    self:luckiestLotteryNumber()
-end
-
--- Game-mode specific records
-
-function WoWGoldGambler:luckiestLotteryNumber()
-    local counts
-    local luckiestNumber
-    local winningNumber = self.session.modeData.lotteryResult
-
-    if (self.db.global.stats.records.LOTTERY["Luckiest Number"] == nil) then
-        counts = {}
-    else
-        counts = self.db.global.stats.records.LOTTERY["Luckiest Number"].recordData
-        luckiestNumber = counts.luckiestNumber
-    end
-
-    if (counts[winningNumber] == nil) then
-        counts[winningNumber] = 1
-    else
-        counts[winningNumber] = counts[winningNumber] + 1
-    end
-
-    if (luckiestNumber == nil or counts[winningNumber] > counts[luckiestNumber]) then
-        counts.luckiestNumber = winningNumber
-    end
-
-    self.db.global.stats.records.LOTTERY["Luckiest Number"] = {
-        record = counts.luckiestNumber .. " (drawn " .. self:formatInt(counts[counts.luckiestNumber]) .. " times)",
-        recordData = counts
-    }
+WGG.LOTTERY.setRecords = function(self, result)
+    self:LuckiestLotteryNumber(result)
 end
