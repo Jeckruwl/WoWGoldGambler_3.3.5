@@ -19,6 +19,41 @@ Questa versione è una riscrittura completa, pensata **solo** per il client 3.3.
 2. Riavvia il client (o `/reload`)
 3. La gilda/party vede il messaggio di benvenuto; apri la UI con `/wgg show` o l'icona sul minimapa
 
+### Se l'addon non compare nella lista
+
+Il client 3.3.5 accetta **solo** un `.toc` che si chiama esattamente come la cartella.
+La struttura deve essere:
+
+```
+Interface/AddOns/WoWGoldGambler_3.3.5/
+├── WoWGoldGambler_3.3.5.toc      <-- stesso nome della cartella
+├── Src/
+│   ├── Core/  UI/  GameMode/  Stats/
+└── README.md
+```
+
+Cause tipiche, in ordine di frequenza:
+
+* **il `.toc` ha un nome diverso dalla cartella** (es. cartella `WoWGoldGambler_3.3.5`,
+  file `WoWGoldGambler.toc`): il client ignora l'addon in silenzio. Rinomina il file.
+* **cartella dentro un'altra cartella**: dopo aver estratto lo zip ti ritrovi
+  `AddOns/WoWGoldGambler_3.3.5/WoWGoldGambler_3.3.5/...`. Sposta il contenuto
+  interno un livello sopra.
+* **`.toc` non presente o rinominato dal download** (es. `...toc.txt`): disattiva
+  l'opzione "nascondi le estensioni" di Windows e controlla.
+* **client diverso da 3.3.5a**: su un client retail/Classic l'addon non compare
+  (Interface 30300) — è voluto, usa solo API del 3.3.5.
+
+Per capire cosa succede in gioco, dopo `/reload` prova:
+
+```
+/wggdiag      (funziona anche se l'addon non e' partito: spiega cosa manca)
+/wgg diag     (stato completo: DB, modalita', UI, ultimi errori)
+```
+
+Se l'addon si carica ma la finestra non appare, `/wgg show` la riporta al centro
+dello schermo; l'icona sul minimapa si trascina e la posizione viene salvata.
+
 ## Comandi
 
 | Comando | Cosa fa |

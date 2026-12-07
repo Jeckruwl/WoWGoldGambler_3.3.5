@@ -32,7 +32,23 @@ sys.path.insert(0, HERE)
 
 import wow335_mock as mock  # noqa: E402
 
-TOC = os.path.join(ROOT, "WoWGoldGambler.toc")
+def find_toc(root: str) -> str:
+    """Il client 3.3.5 accetta SOLO un .toc con lo stesso nome della cartella.
+
+    Cerchiamo <cartella>.toc, ma accettiamo anche un .toc qualsiasi per non
+    bloccare i test su un checkout con nome diverso.
+    """
+    folder = os.path.basename(os.path.abspath(root))
+    exact = os.path.join(root, folder + ".toc")
+    if os.path.isfile(exact):
+        return exact
+    candidates = sorted(n for n in os.listdir(root) if n.lower().endswith(".toc"))
+    if not candidates:
+        raise SystemExit("ERRORE: nessun file .toc nella cartella dell'addon.")
+    return os.path.join(root, candidates[0])
+
+
+TOC = find_toc(ROOT)
 
 LUA_HARNESS = r"""
 T = {}
@@ -177,6 +193,13 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
+
+    folder = os.path.basename(os.path.abspath(ROOT))
+    toc_name = os.path.basename(TOC)
+    if toc_name != folder + ".toc":
+        print(f"ATTENZIONE: il .toc si chiama '{toc_name}' ma la cartella e' '{folder}'.")
+        print(f"            Il client 3.3.5 vedra' l'addon come '{folder}' e cercherà '{folder}.toc'.")
+        print(f"            Rinomina il file in '{folder}.toc' prima di installarlo.")
 
     files = read_toc_files(TOC)
     print(f"Carico {len(files)} file dal .toc")

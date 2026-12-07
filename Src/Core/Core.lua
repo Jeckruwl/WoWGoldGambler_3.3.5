@@ -795,7 +795,7 @@ local function usage()
         "|cffffd200/wgg joinstats <main> <alt>|r, |cffffd200/wgg unjoinstats <alt>|r, |cffffd200/wgg listaliases|r",
         "|cffffd200/wgg updatestat <name> <amount>|r, |cffffd200/wgg deletestat <name>|r, |cffffd200/wgg resetstats|r",
         "|cffffd200/wgg realmfilter|r, |cffffd200/wgg announceRecords|r",
-        "|cffffd200/wgg test|r, |cffffd200/wgg help|r",
+        "|cffffd200/wgg test|r, |cffffd200/wgg diag|r, |cffffd200/wgg help|r",
     }, "\n")
 end
 
@@ -861,6 +861,8 @@ function WGG:HandleSlash(message)
         self.db.game.debug = not self.db.game.debug
         self:Print("Test mode " .. (self.db.game.debug and "ON" or "OFF"))
         if WGG.RefreshUI then WGG:RefreshUI() end
+    elseif command == "diag" or command == "diagnose" then
+        self:Diagnose()
     elseif command == "pokertopup" then
         self:PokerTopUp(rest)
     else
@@ -882,4 +884,51 @@ WGG:RegisterCommands()
 -- inizializziamo subito; altrimenti aspettiamo l'evento.
 if IsLoggedIn and IsLoggedIn() then
     WGG:OnInitialize()
+end
+
+-- ---------------------------------------------------------------------------
+-- Diagnostica: se qualcosa va storto nel caricamento, l'utente deve vederlo
+-- in chat invece di restare con un addon "invisibile".
+-- ---------------------------------------------------------------------------
+
+--- Stampa lo stato del caricamento (utile quando "non vedo l'addon").
+function WGG:Diagnose()
+    local ok, err = pcall(function()
+        self:Print("=== WoWGoldGambler " .. tostring(self.version) .. " ===")
+        self:Print("Gia' inizializzato: " .. tostring(self.initialized == true))
+        self:Print("File .toc: WoWGoldGambler_3.3.5.toc (Interface 30300)")
+        self:Print("DB: " .. (self.db and "ok" or "NON caricato"))
+        self:Print("Sessione: " .. (self.session and tostring(self.session.state) or "assente"))
+        self:Print("Modalita' disponibili: " .. table.concat(self.modes or {}, ", "))
+        self:Print("UI: " .. ((WGG.ui and WGG.ui.frame) and "creata" or "non creata"))
+        if self.errors and #self.errors > 0 then
+            self:Print("Ultimi errori:")
+            for index = math.max(1, #self.errors - 4), #self.errors do
+                self:Print("  - " .. tostring(self.errors[index]))
+            end
+        else
+            self:Print("Nessun errore registrato.")
+        end
+        if self.frame then
+            self:Print("Eventi registrati: " ..
+                (self.frame.IsEventRegistered and tostring(self.frame:IsEventRegistered("CHAT_MSG_SYSTEM")) or "?") ..
+                " (CHAT_MSG_SYSTEM)")
+        end
+    end)
+    if not ok then
+        if DEFAULT_CHAT_FRAME then
+            DEFAULT_CHAT_FRAME:AddMessage("|cffff2020WoWGoldGambler non e' inizializzato:|r " .. tostring(err))
+        end
+    end
+end
+
+--- Comando di emergenza: disponibile anche se l'addon non si e' inizializzato.
+SLASH_WOWGOLDGAMBLERDIAG1 = "/wggdiag"
+SlashCmdList["WOWGOLDGAMBLERDIAG"] = function()
+    if WoWGoldGambler and WoWGoldGambler.Diagnose then
+        WoWGoldGambler:Diagnose()
+    elseif DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cffff2020WoWGoldGambler:|r il file Src\\Core\\Core.lua non e' stato caricato. " ..
+            "Controlla che la cartella in Interface\\AddOns si chiami WoWGoldGambler_3.3.5 e contenga WoWGoldGambler_3.3.5.toc.")
+    end
 end
