@@ -95,8 +95,14 @@ risolve lo showdown. I dettagli sono nella sezione *Poker* della UI.
 
 Durante una partita di Poker si apre da solo un pannello che mostra **la tua mano**
 (2 carte) e **le 5 carte del tavolo** (flop, turn, river), con il nome della mano
-migliore che puoi comporre. Il pannello segue la finestra principale ed è spostabile.
-Si chiude col bottone **Close** e si riapre con `/wgg cards`.
+migliore che puoi comporre.
+
+Sotto le carte ci sono **i tasti di azione** (Fold, Check, Call, All-in, Raise con
+il suo campo, Next hand) e la riga del turno: si gioca guardando la propria mano.
+Nella finestra principale resta solo la riga di stato con fiches, piatto e turno.
+
+Il pannello è spostabile, si chiude col bottone **Close** e si riapre con
+`/wgg cards`.
 
 Le immagini delle carte sono opzionali: se non ci sono, il pannello mostra comunque
 rango e seme scritti e colorati, quindi si legge tutto lo stesso.

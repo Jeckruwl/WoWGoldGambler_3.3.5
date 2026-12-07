@@ -480,6 +480,10 @@ local function newWidget(kind)
         local t = self.__texCoord or { 0, 1, 0, 1 }
         return t[1], t[2], t[3], t[4]
     end
+    w.SetWidth = function(self, v) self.__width = v end
+    w.SetHeight = function(self, v) self.__height = v end
+    w.GetWidth = function(self) return self.__width end
+    w.GetHeight = function(self) return self.__height end
     w.GetStringWidth = function(self) return #tostring(self.__text or "") * 6 end
     w.GetStringHeight = function(self) return 12 end
     function w:IsShown()

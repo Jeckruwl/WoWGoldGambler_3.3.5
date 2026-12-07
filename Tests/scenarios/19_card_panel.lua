@@ -41,6 +41,27 @@ end
 T.check(hero ~= nil, "la mia sedia esiste")
 T.check(hero and hero.hand and #hero.hand == 2, "ho 2 carte in mano")
 
+-- le carte sono a meta' dimensione e vivono nella stessa finestra dei tasti
+local slot1 = panel.slots.hand1
+T.equal(slot1:GetWidth(), 26, "la carta e' larga 26 (meta' di 52)")
+T.equal(slot1:GetHeight(), 36, "la carta e' alta 36 (meta' di 72)")
+local parent = slot1:GetParent()
+T.equal(parent, panel.frame, "le carte stanno nella finestra delle carte")
+
+-- i tasti di azione sono nella finestra delle carte, non in quella principale
+for _, key in ipairs({ "Fold", "Check", "Call", "All-in", "Raise", "Next hand" }) do
+    local button = wgg.ui.buttons[key]
+    T.check(button ~= nil, "esiste il pulsante " .. key)
+    if button then
+        T.equal(button:GetParent(), panel.frame,
+            "il pulsante " .. key .. " sta nella finestra delle carte")
+    end
+end
+T.check(wgg.ui.raiseBox ~= nil and wgg.ui.raiseBox:GetParent() == panel.frame,
+    "il campo della puntata sta nella finestra delle carte")
+T.check(wgg.ui.turnText ~= nil and wgg.ui.turnText:GetParent() == panel.frame,
+    "la riga del turno sta nella finestra delle carte")
+
 -- le due carte della mano sono mostrate
 for i = 1, 2 do
     local slot = panel.slots["hand" .. i]

@@ -24,9 +24,12 @@ T.contains(wgg.ui.chipsText:GetText(), "980", "le fiches del dealer sono aggiorn
 T.contains(wgg.ui.potText:GetText(), "30", "il piatto mostra i bui")
 T.check(type(wgg.ui.turnText:GetText()) == "string", "la riga del turno ha un testo")
 
--- i pulsanti di azione esistono
+-- i pulsanti di azione esistono e stanno nella finestra delle carte
 for _, key in ipairs({ "Fold", "Check", "Call", "All-in", "Raise", "Next hand" }) do
-    T.check(wgg.ui.buttons[key] ~= nil, "esiste il pulsante " .. key)
+    local button = wgg.ui.buttons[key]
+    T.check(button ~= nil, "esiste il pulsante " .. key)
+    T.check(button and button:GetParent() == wgg.cardPanel.frame,
+        "il pulsante " .. key .. " e' nella finestra delle carte")
 end
 
 -- gioca la mano tramite le azioni (come farebbero i pulsanti)

@@ -205,7 +205,9 @@ function WGG.ui:BuildActionPanel(frame)
 end
 
 function WGG.ui:BuildPokerPanel(frame)
-    local panel = Wd:CreatePanel(frame, 290, 104)
+    -- Pannello di stato: solo fiche, piatto e turno. I tasti di azione
+    -- stanno nella finestra delle carte (Src/UI/CardPanel.lua).
+    local panel = Wd:CreatePanel(frame, 290, 58)
     panel:SetPoint("TOPLEFT", 310, -265)
     panel:Hide()
     self.pokerPanel = panel
@@ -218,32 +220,11 @@ function WGG.ui:BuildPokerPanel(frame)
     pot:SetPoint("TOPLEFT", 8, -22)
     self.potText = pot
 
+    -- il turno e' mostrato nella finestra delle carte; qui resta un
+    -- riferimento per compatibilita' con i test e le altre viste
     local yourTurn = Wd:CreateText(panel, "", "GameFontNormalSmall", colors.green)
     yourTurn:SetPoint("TOPLEFT", 8, -38)
     self.turnText = yourTurn
-
-    local function actionButton(text, x, y, onClick)
-        local button = Wd:CreateButton(panel, text, 62, 20)
-        button:SetPoint("TOPLEFT", x, y)
-        button:SetScript("OnClick", onClick)
-        WGG.ui.buttons[text] = button
-        return button
-    end
-
-    self.foldButton = actionButton(L("UI_POKER_FOLD"), 8, -56, function() WGG:PokerAction("fold") end)
-    self.checkButton = actionButton(L("UI_POKER_CHECK"), 74, -56, function() WGG:PokerAction("check") end)
-    self.callButton = actionButton(L("UI_POKER_CALL"), 140, -56, function() WGG:PokerAction("call") end)
-    self.allinButton = actionButton(L("UI_POKER_ALLIN"), 206, -56, function() WGG:PokerAction("allin") end)
-    self.raiseButton = actionButton(L("UI_POKER_RAISE"), 8, -78, function() WGG:PokerActionFromBox() end)
-
-    self.raiseBox = Wd:CreateEditBox(panel, 60, 18, true, 7)
-    self.raiseBox:SetPoint("TOPLEFT", 74, -79)
-    self.raiseBox:SetScript("OnEnterPressed", function(self)
-        WGG:PokerAction("raise", self:GetText())
-        self:ClearFocus()
-    end)
-
-    self.nextHandButton = actionButton(L("UI_POKER_NEXT"), 140, -78, function() WGG:PokerNextHand() end)
 end
 
 function WGG.ui:BuildLogPanel(frame)
