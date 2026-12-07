@@ -473,6 +473,13 @@ local function newWidget(kind)
         local c = self.__textColor or { 1, 1, 1, 1 }
         return c[1], c[2], c[3], c[4]
     end
+    w.SetTexCoord = function(self, a, b, c, d)
+        self.__texCoord = { a, b, c, d }
+    end
+    w.GetTexCoord = function(self)
+        local t = self.__texCoord or { 0, 1, 0, 1 }
+        return t[1], t[2], t[3], t[4]
+    end
     w.GetStringWidth = function(self) return #tostring(self.__text or "") * 6 end
     w.GetStringHeight = function(self) return 12 end
     function w:IsShown()

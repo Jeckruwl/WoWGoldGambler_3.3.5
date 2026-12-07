@@ -55,6 +55,14 @@ local expected = "Interface\\AddOns\\" .. wgg.ADDON_NAME .. "\\Cards\\" ..
 local actual = panel.slots.hand1.art:GetTexture()
 T.check(actual == expected, "la texture della carta e' " .. expected .. " (trovato: " .. tostring(actual) .. ")")
 
+-- la texture e' quadrata: il pannello deve ritagliarla sulla carta centrale,
+-- altrimenti la carta apparirebbe piccola in mezzo al riquadro
+local u0 = select(1, panel.slots.hand1.art:GetTexCoord())
+local u1 = select(2, panel.slots.hand1.art:GetTexCoord())
+T.check(u0 and u1 and u1 - u0 > 0.6 and u1 - u0 < 0.75,
+    "la texture e' ritagliata sulla fascia della carta (u da " ..
+    tostring(u0) .. " a " .. tostring(u1) .. ")")
+
 -- nessuna carta del tavolo ancora
 for i = 1, 5 do
     T.check(panel.slots["board" .. i].rankText:GetText() == "",

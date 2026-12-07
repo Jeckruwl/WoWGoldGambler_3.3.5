@@ -106,7 +106,10 @@ rango e seme scritti e colorati, quindi si legge tutto lo stesso.
 Il client 3.3.5a **non legge i PNG**: servono file `.tga` non compressi, 32 bit,
 con i lati potenza di 2. Il convertitore incluso fa tutto da solo:
 
-    python3 Tools/cards_png_to_tga.py <cartella_dei_tuoi_png> Cards
+    python3 Tools/cards_png_to_tga.py PNG-cards-1.3 Cards --square --size 256
+
+**Le 54 carte sono già convertite e incluse**: non serve eseguire niente.
+Il comando sopra serve solo se vuoi rigenerarle o usarne altre.
 
 I file devono chiamarsi `<Rango><Seme>.tga`, per esempio `As.tga` (asso di picche),
 `10h.tga` (dieci di cuori), `Kd.tga`, `2c.tga`. Nella cartella `Cards/` c'è un
@@ -116,10 +119,12 @@ Opzioni del convertitore:
 
 | Opzione | Effetto |
 |---|---|
-| `--size 128` | lato di arrivo (32/64/128/256/512/1024, default 256) |
+| `--square` | texture quadrata con la carta centrata (consigliato per le carte) |
+| `--size 128` | lato di arrivo (32/64/128/256/512/1024) |
+| `--faces 1` | usa le figure semplici invece di quelle illustrate |
 | `--background white` | riempie i margini di bianco invece che di trasparente |
 | `--prefix Card_` | antepone un prefisso ai nomi dei file |
-| `--square` | forza il quadrato ritagliando invece di aggiungere margini |
+| `--keep-names` | non rinominare: tiene il nome del PNG |
 | `--dry-run` | mostra le conversioni senza scrivere nulla |
 
 Il convertitore verifica da solo l'header di ogni file prodotto e si ferma con

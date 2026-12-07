@@ -10,22 +10,38 @@ Metti qui i file `.tga` delle carte. I nomi **devono** essere:
 Esempi: `As.tga`, `10h.tga`, `Kd.tga`, `2c.tga`.
 Per il dorso della carta (non ancora usato dal pannello): `back.tga`.
 
-## Come convertirle dai PNG
+## Carte gia' incluse
 
-Il client 3.3.5a **non legge i PNG**: servono TGA non compressi, 32 bit,
-con lati potenza di 2 e origine in basso a sinistra.
+Le 54 texture sono gia' state generate dalle carte in `PNG-cards-1.3/` e sono
+pronte all'uso. Non devi fare niente: il pannello le trova da solo.
 
-    python3 Tools/cards_png_to_tga.py <cartella_png> Cards
+Le figure (J/Q/K) usano le versioni illustrate (i file `*2.png`) e l'asso di
+picche quello piatto, coerente con gli altri assi.
+
+## Rigenerarle (o convertirne altre)
+
+Il client 3.3.5a **non legge i PNG**: servono TGA 32 bit, con lati potenza di 2.
+
+    python3 Tools/cards_png_to_tga.py PNG-cards-1.3 Cards --square --size 256
+
+Il tool riconosce i nomi tipo `ace_of_spades.png`, `10_of_hearts.png` e li
+rinomina secondo la convenzione dell'addon (`As.tga`, `10h.tga`). Quando per
+una carta esistono due file (`jack_of_hearts.png` e `jack_of_hearts2.png`)
+tiene il piu' curato; con `--faces 1` tiene quello semplice.
 
 Opzioni utili:
 
-    --size 256        lato di destinazione (64/128/256/512, default 256)
-    --background white  riempie di bianco invece che trasparente
-    --prefix Card_    antepone un prefisso ai nomi
-    --dry-run         mostra cosa farebbe senza scrivere nulla
+    --square            texture quadrata con la carta centrata (consigliato)
+    --size 256          lato della texture (64/128/256/512)
+    --faces 1|2         quale variante tenere quando ce ne sono due
+    --keep-names        non rinominare, usa il nome del png
+    --no-strip-border   non rendere trasparente il bordo bianco esterno
+    --dry-run           mostra cosa farebbe senza scrivere nulla
 
-Se i tuoi PNG si chiamano diversamente dalle regole sopra, rinominali prima
-della conversione (es. `ace_of_spades.png` -> `As.png`).
+Il tool verifica da solo ogni file prodotto (header, dimensioni, orientamento)
+e termina con errore se qualcosa non va bene. Il suo test:
+
+    python3 Tools/test_cards_png_to_tga.py
 
 ## Senza immagini
 

@@ -35,6 +35,14 @@ local CARD_WIDTH = 52
 local CARD_HEIGHT = 72
 local CARD_GAP = 6
 
+-- Le texture sono quadrate (256x256) e la carta occupa una fascia centrale
+-- larga 88/128 = 0.6875 del lato. Per far riempire il riquadro alla carta si
+-- ingrandisce la texture di 1/0.6875 = 1.4545 e si ritaglia.
+local ART_ASPECT = 0.6875
+local ART_ZOOM = 1 / ART_ASPECT
+local ART_U0 = (1 - ART_ASPECT) / 2
+local ART_U1 = 1 - ART_U0
+
 -- Nomi dei semi leggibili (usati quando manca l'immagine).
 local SUIT_LABEL = { s = "Spades", h = "Hearts", d = "Diamonds", c = "Clubs" }
 local SUIT_COLOR = {
@@ -91,8 +99,12 @@ local function createCard(slot, parent)
 
     -- immagine della carta (solo se disponibile)
     local art = frame:CreateTexture(nil, "ARTWORK")
-    art:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
-    art:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+    -- la texture e' zoomata oltre i bordi e ritagliata sulla fascia centrale
+    local pad_x = (CARD_WIDTH * ART_ZOOM - CARD_WIDTH) / 2
+    local pad_y = (CARD_HEIGHT * ART_ZOOM - CARD_HEIGHT) / 2
+    art:SetPoint("TOPLEFT", frame, "TOPLEFT", 1 - pad_x, -1 + pad_y)
+    art:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1 + pad_x, 1 - pad_y)
+    art:SetTexCoord(ART_U0, ART_U1, 0, 1)
     art:Hide()
     frame.art = art
 
