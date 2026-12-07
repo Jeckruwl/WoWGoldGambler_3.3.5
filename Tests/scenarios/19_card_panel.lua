@@ -43,9 +43,12 @@ T.check(hero and hero.hand and #hero.hand == 2, "ho 2 carte in mano")
 
 -- le carte sono a meta' dimensione e vivono nella stessa finestra dei tasti
 local slot1 = panel.slots.hand1
--- -30% rispetto alle 52x72 originali (52*0.7=36.4, 72*0.7=50.4)
-T.equal(slot1:GetWidth(), 36, "la carta e' larga 36 (-30% di 52)")
-T.equal(slot1:GetHeight(), 50, "la carta e' alta 50 (-30% di 72)")
+-- carte grandi e leggibili, con la proporzione reale delle immagini (500:726)
+T.equal(slot1:GetWidth(), 60, "la carta e' larga 60")
+T.equal(slot1:GetHeight(), 87, "la carta e' alta 87")
+local ratio = slot1:GetWidth() / slot1:GetHeight()
+T.check(math.abs(ratio - 500/726) < 0.03,
+    "la carta ha la proporzione delle immagini (" .. string.format("%.3f", ratio) .. ")")
 
 -- LA TESSERA NON DEVE SBORDARE: ogni angolo della texture deve avere
 -- offset ESATTAMENTE 0 rispetto al riquadro. Con il vecchio codice lo zoom
@@ -79,8 +82,11 @@ T.check(wgg.ui.turnText ~= nil and wgg.ui.turnText:GetParent() == panel.frame,
 for i = 1, 2 do
     local slot = panel.slots["hand" .. i]
     T.check(slot ~= nil, "esiste lo slot mano " .. i)
-    T.check(slot.rankText:GetText() ~= "", "la carta in mano " .. i .. " mostra il rango")
-    T.check(slot.suitText:GetText() ~= "", "la carta in mano " .. i .. " mostra il seme")
+    T.check(slot.rankText:GetText() ~= "", "la carta in mano " .. i .. " ha il rango di riserva")
+    -- con l'immagine visibile il testo sovrapposto va nascosto
+    T.check(not slot.rankText:IsShown(), "il rango non copre l'immagine della carta " .. i)
+    T.check(not slot.suitText:IsShown(), "il seme non copre l'immagine della carta " .. i)
+    T.check(slot.art:IsShown(), "l'immagine della carta " .. i .. " e' visibile")
 end
 
 -- la texture punta a Cards/<nome>.tga
@@ -157,6 +163,8 @@ wgg:StartRolls()
 T.check(wgg.cardPanel.frame:IsShown(), "con le immagini spente la finestra si vede comunque")
 local slot = wgg.cardPanel.slots.hand1
 T.check(slot.rankText:GetText() ~= "", "senza immagini resta il rango scritto")
+T.check(slot.rankText:IsShown(), "senza immagini il rango e' visibile")
+T.check(slot.suitText:IsShown(), "senza immagini il seme e' visibile")
 T.check(slot.art:GetTexture() == nil, "con le immagini spente la texture viene staccata")
 T.check(not slot.art:IsShown(), "con le immagini spente la texture e' nascosta")
 wgg:EndGame()

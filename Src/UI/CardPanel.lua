@@ -31,9 +31,9 @@ local cardPanel = {}
 WGG.cardPanel = cardPanel
 
 -- Dimensioni di una carta sullo schermo.
-local CARD_WIDTH = 36
-local CARD_HEIGHT = 50
-local CARD_GAP = 4
+local CARD_WIDTH = 60
+local CARD_HEIGHT = 87
+local CARD_GAP = 6
 
 -- Le texture sono quadrate (256x256) e la carta occupa una fascia centrale
 -- larga 88/128 = 0.6875 del lato. Per far riempire il riquadro alla carta si
@@ -131,8 +131,8 @@ function WGG:InitCardPanel()
     if cardPanel.frame then return cardPanel.frame end
 
     local frame = CreateFrame("Frame", "WoWGoldGamblerCardsFrame", UIParent)
-    frame:SetWidth(440)
-    frame:SetHeight(230)
+    frame:SetWidth(630)
+    frame:SetHeight(300)
     frame:SetFrameStrata("DIALOG")
     frame:SetMovable(true)
     frame:EnableMouse(true)
@@ -184,12 +184,12 @@ function WGG:InitCardPanel()
 
     -- descrizione della mano migliore
     local handName = Wd:CreateText(frame, "", "GameFontNormalSmall", colors.green)
-    handName:SetPoint("TOPLEFT", 10, -100)
+    handName:SetPoint("TOPLEFT", 10, -138)
     cardPanel.handName = handName
 
     -- nota per l'utente quando le immagini non sono ancora installate
     local artNote = Wd:CreateText(frame, "", "GameFontNormalSmall", colors.dim)
-    artNote:SetPoint("TOPRIGHT", -10, -100)
+    artNote:SetPoint("TOPRIGHT", -10, -138)
     artNote:SetJustifyH("RIGHT")
     cardPanel.artNote = artNote
 
@@ -198,35 +198,37 @@ function WGG:InitCardPanel()
     -- la propria mano. La finestra principale tiene solo fiche/piatto/turno.
     -- ----------------------------------------------------------------------
     local actionLabel = Wd:CreateText(frame, L("UI_POKER_ACTIONS"), "GameFontNormalSmall", colors.gold)
-    actionLabel:SetPoint("TOPLEFT", 10, -118)
+    actionLabel:SetPoint("TOPLEFT", 10, -160)
 
     local function actionButton(text, x, y, onClick)
-        local button = Wd:CreateButton(frame, text, 62, 20)
+        local button = Wd:CreateButton(frame, text, 78, 22)
         button:SetPoint("TOPLEFT", x, y)
         button:SetScript("OnClick", onClick)
         WGG.ui.buttons[text] = button
         return button
     end
 
-    WGG.ui.foldButton = actionButton(L("UI_POKER_FOLD"), 10, -136, function() WGG:PokerAction("fold") end)
-    WGG.ui.checkButton = actionButton(L("UI_POKER_CHECK"), 78, -136, function() WGG:PokerAction("check") end)
-    WGG.ui.callButton = actionButton(L("UI_POKER_CALL"), 146, -136, function() WGG:PokerAction("call") end)
-    WGG.ui.allinButton = actionButton(L("UI_POKER_ALLIN"), 214, -136, function() WGG:PokerAction("allin") end)
+    local btnW, btnGap = 78, 4
+    local bx = function(index) return 10 + (index - 1) * (btnW + btnGap) end
 
-    WGG.ui.raiseButton = actionButton(L("UI_POKER_RAISE"), 10, -162, function() WGG:PokerActionFromBox() end)
+    WGG.ui.foldButton = actionButton(L("UI_POKER_FOLD"), bx(1), -178, function() WGG:PokerAction("fold") end)
+    WGG.ui.checkButton = actionButton(L("UI_POKER_CHECK"), bx(2), -178, function() WGG:PokerAction("check") end)
+    WGG.ui.callButton = actionButton(L("UI_POKER_CALL"), bx(3), -178, function() WGG:PokerAction("call") end)
+    WGG.ui.allinButton = actionButton(L("UI_POKER_ALLIN"), bx(4), -178, function() WGG:PokerAction("allin") end)
+    WGG.ui.nextHandButton = actionButton(L("UI_POKER_NEXT"), bx(5), -178, function() WGG:PokerNextHand() end)
 
-    WGG.ui.raiseBox = Wd:CreateEditBox(frame, 60, 18, true, 7)
-    WGG.ui.raiseBox:SetPoint("TOPLEFT", 78, -163)
+    WGG.ui.raiseButton = actionButton(L("UI_POKER_RAISE"), bx(1), -204, function() WGG:PokerActionFromBox() end)
+
+    WGG.ui.raiseBox = Wd:CreateEditBox(frame, 120, 20, true, 7)
+    WGG.ui.raiseBox:SetPoint("TOPLEFT", bx(2), -205)
     WGG.ui.raiseBox:SetScript("OnEnterPressed", function(self)
         WGG:PokerAction("raise", self:GetText())
         self:ClearFocus()
     end)
 
-    WGG.ui.nextHandButton = actionButton(L("UI_POKER_NEXT"), 214, -162, function() WGG:PokerNextHand() end)
-
     -- riga di stato del turno (prima stava nella finestra principale)
     local turnText = Wd:CreateText(frame, "", "GameFontNormalSmall", colors.green)
-    turnText:SetPoint("TOPLEFT", 10, -190)
+    turnText:SetPoint("TOPLEFT", 10, -234)
     WGG.ui.turnText = turnText
 
     local close = Wd:CreateButton(frame, L("UI_CLOSE"), 60, 18)
@@ -253,8 +255,11 @@ local function paintCard(slot, card, showArt)
     if not card then
         slot.rankText:SetText("")
         slot.suitText:SetText("")
+        slot.rankText:Hide()
+        slot.suitText:Hide()
         slot.art:Hide()
         slot.placeholder:Show()
+        slot.placeholder:SetAlpha(0.45)
         slot.bg:SetTexture(0.07, 0.07, 0.09, 0.95)
         return
     end
@@ -270,9 +275,15 @@ local function paintCard(slot, card, showArt)
         local name = artName(card)
         slot.art:SetTexture(artRoot() .. name)
         slot.art:Show()
+        -- con l'immagine della carta il testo diventa un doppione illeggibile
+        -- sopra i simboli: si nasconde (riappare se le immagini sono spente)
+        slot.rankText:Hide()
+        slot.suitText:Hide()
     else
         slot.art:SetTexture(nil)
         slot.art:Hide()
+        slot.rankText:Show()
+        slot.suitText:Show()
     end
 end
 
