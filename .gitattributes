@@ -1,0 +1,3 @@
+# Le texture delle carte sono binari: niente diff, niente conversione di righe
+Cards/*.tga binary
+PNG-cards-1.3/*.png binary

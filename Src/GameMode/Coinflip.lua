@@ -1,65 +1,160 @@
--- Coinflip Game Mode --
-WoWGoldGambler.COINFLIP = {}
+--[[----------------------------------------------------------------------------
+    Coinflip
+    Torneo a eliminazione con /roll 2.
+      - chi tira 2 resta in corsa per la vittoria, chi tira 1 finisce nel
+        tabellone dei perdenti
+      - il tabellone dei vincenti si restringe a ogni giro finche' ne resta 1
+      - poi il tabellone dei perdenti si restringe finche' ne resta 1
+    Pagamento = wager.
+----------------------------------------------------------------------------]]
 
--- Default Game Start
-WoWGoldGambler.COINFLIP.gameStart = WoWGoldGambler.DEFAULT.gameStart
+local ADDON_NAME, WGG = ...
 
--- Default Registration
-WoWGoldGambler.COINFLIP.register = WoWGoldGambler.DEFAULT.register
+local L = WGG.L
+local C = WGG.Chat
+local U = WGG.Util
 
-WoWGoldGambler.COINFLIP.startRolls = function(self)
-    -- Informs players that the registration phase has ended.
-    self:ChatMessage("Registration has ended. All players /roll 2 now!")
-    self.session.modeData.currentRoll = 2
-    self.session.modeData.roundNumber = 1
+WGG.COINFLIP = {}
+
+function WGG.COINFLIP:OnGameStart()
+    C:Send("Coinflip tournament: everyone /roll 2, a 2 keeps you alive, a 1 drops you to the loser bracket.")
 end
 
-WoWGoldGambler.COINFLIP.recordRoll = function(self, playerName, actualRoll, minRoll, maxRoll)
-    -- If a registered player made the wager roll and has not yet rolled, record the roll
-    if (tonumber(minRoll) == 1 and tonumber(maxRoll) == 2) then
-        for i = 1, #self.session.players do
-            if (self.session.players[i].name == playerName and self.session.players[i].roll == nil) then
-                self.session.players[i].roll = tonumber(actualRoll)
+function WGG.COINFLIP:OnStartRolls()
+    self.session.modeData.roundNumber = 1
+    self.session.modeData.phase = "winners"   -- "winners" | "losers"
+    self.session.modeData.bracket = {}
+    self.session.modeData.loserPool = {}
+
+    for _, player in ipairs(self.session.players) do
+        player.roll = nil
+        self.session.modeData.bracket[#self.session.modeData.bracket + 1] = player
+    end
+    C:Send(L("MSG_START_ROLLS", 2))
+end
+
+function WGG.COINFLIP:RecordRoll(name, value, minValue, maxValue)
+    return self:AcceptRoll(name, value, minValue, maxValue, 1, 2)
+end
+
+function WGG.COINFLIP:CalculateResult()
+    local modeData = self.session.modeData
+    local round = modeData.roundNumber or 1
+
+    if modeData.phase == "winners" then
+        local alive, dropped = {}, {}
+        for _, player in ipairs(self.session.players) do
+            if player.roll == 2 then
+                alive[#alive + 1] = player
+            else
+                dropped[#dropped + 1] = player
             end
         end
+
+        for _, player in ipairs(dropped) do
+            modeData.loserPool[#modeData.loserPool + 1] = player
+        end
+
+        if #alive == 1 then
+            -- campione trovato: si passa al tabellone dei perdenti
+            modeData.champion = alive[1]
+            if #modeData.loserPool <= 1 then
+                return self:BuildResult()
+            end
+            return self:StartLoserBracket()
+        elseif #alive == 0 then
+            -- nessuno ha tirato 2: tutti restano in corsa (si ripete)
+            return self:RepeatRound(self.session.players, "Nobody rolled a 2 - roll again!")
+        end
+
+        return self:RepeatRound(alive, "Winner's bracket round " .. (round + 1) .. ": " ..
+            U.nameList(self:NamesOf(alive)) .. " /roll 2 now!")
+    else
+        -- fase perdenti: chi tira 2 e' eliminato dalla corsa "perdente", chi tira 1 resta
+        local stillLosing, removed = {}, {}
+        for _, player in ipairs(self.session.players) do
+            if player.roll == 1 then
+                stillLosing[#stillLosing + 1] = player
+            else
+                removed[#removed + 1] = player
+            end
+        end
+
+        if #stillLosing == 1 and #modeData.loserPool == 1 then
+            modeData.loser = stillLosing[1]
+            return self:BuildResult()
+        elseif #stillLosing == 1 then
+            -- lo spareggio del tabellone perdenti ha un solo "peggiore":
+            -- gli altri perdenti restano nel tabellone ma non tirano piu'
+            modeData.loser = stillLosing[1]
+            return self:BuildResult()
+        elseif #stillLosing == 0 then
+            return self:RepeatRound(self.session.players, "Nobody rolled a 1 - roll again!")
+        end
+
+        return self:RepeatRound(stillLosing, "Loser's bracket round " .. (round + 1) .. ": " ..
+            U.nameList(self:NamesOf(stillLosing)) .. " /roll 2 now!")
     end
 end
 
-WoWGoldGambler.COINFLIP.calculateResult = function(self)
-    -- Calculation logic for the Coinflip game mode. Multiple tie-breaker rounds will resolve the ties.
-    -- Winner: The player that rolled the most 2's
-    -- Loser: The player that rolled the most 1's
-    -- Payment Amount: The wager amount
-    local winners = {}
-    local losers = {}
+--- Restituisce un risultato "finto" che chiede un altro giro ai giocatori dati.
+function WGG.COINFLIP:RepeatRound(players, message)
+    local modeData = self.session.modeData
+    modeData.roundNumber = (modeData.roundNumber or 1) + 1
 
-    for i = 1, #self.session.players do
-        if (self.session.players[i].roll == 1) then
-            tinsert(losers, self.session.players[i])
-        elseif (self.session.players[i].roll == 2) then
-            tinsert(winners, self.session.players[i])
+    local fresh = {}
+    for _, player in ipairs(players) do
+        player.roll = nil
+        fresh[#fresh + 1] = player
+    end
+    self.session.players = fresh
+
+    return { winners = {}, losers = {}, amountOwed = 0, repeatRound = true, message = message }
+end
+
+function WGG.COINFLIP:StartLoserBracket()
+    local modeData = self.session.modeData
+    modeData.phase = "losers"
+    modeData.roundNumber = (modeData.roundNumber or 1) + 1
+    local pool = {}
+    for _, player in ipairs(modeData.loserPool) do
+        if player ~= modeData.champion then
+            player.roll = nil
+            pool[#pool + 1] = player
         end
     end
-
+    self.session.players = pool
     return {
-        winners = winners,
-        losers = losers,
-        amountOwed = self.db.global.game.wager
+        winners = {}, losers = {}, amountOwed = 0, repeatRound = true,
+        message = "Loser's bracket: " .. U.nameList(self:NamesOf(pool)) .. " /roll 2 now!",
     }
 end
 
-WoWGoldGambler.COINFLIP.detectTie = function(self)
-    -- Output a message to the chat channel informing players of which tournament bracket is being resolved
-    if (#self.session.result.winners > 1) then
-        self:ChatMessage("Winner's Bracket: " .. self:makeNameString(self.session.players) .. " /roll 2 now!")
-    elseif (#self.session.result.losers > 1) then
-        self:ChatMessage("Loser's Bracket: " .. self:makeNameString(self.session.players) .. " /roll 2 now!")
+function WGG.COINFLIP:BuildResult()
+    local modeData = self.session.modeData
+    local champion = modeData.champion
+    local loser = modeData.loser
+    if not champion or not loser then
+        return { winners = {}, losers = {}, amountOwed = 0 }
     end
-    
-    self.session.modeData.roundNumber = self.session.modeData.roundNumber + 1
+    return {
+        winners = { champion },
+        losers = { loser },
+        amountOwed = self.db.game.wager,
+    }
 end
 
-WoWGoldGambler.COINFLIP.setRecords = function(self)
-    -- Updates records for the Coinflip game mode and reports when records are broken
-    self:mostRoundsRecord()
+--- Il giro/round e' completo quando tutti i giocatori rimasti in corsa hanno
+--- tirato. Il core chiama poi CalculateResult che decide se andare avanti.
+function WGG.COINFLIP:IsComplete()
+    local players = self.session.players
+    if #players == 0 then return false end
+    for _, player in ipairs(players) do
+        if player.roll == nil then return false end
+    end
+    return true
+end
+
+WGG.COINFLIP.setRecords = function(self, result)
+    self:MostRoundsRecord(result)
 end

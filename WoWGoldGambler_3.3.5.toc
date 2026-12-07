@@ -1,0 +1,32 @@
+## Interface: 30300
+## Title: WoWGoldGambler
+## Notes: Gambling for party, raid and guild - WotLK 3.3.5a edition.
+## Notes-itIT: Gioco d'azzardo per party, raid e gilda - edizione WotLK 3.3.5a.
+## Author: Ormannishe (WotLK port)
+## Version: 3.0.0-wotlk
+## SavedVariables: WoWGoldGamblerDB
+## SavedVariablesPerCharacter: WoWGoldGamblerCharDB
+## X-Category: MiniGame
+## IconTexture: Interface\Icons\inv_misc_coin_17
+
+Src\Core\Locale.lua
+Src\Core\Util.lua
+Src\Core\Chat.lua
+Src\Core\Core.lua
+Src\UI\Widgets.lua
+Src\UI\MainFrame.lua
+Src\UI\Inspect.lua
+Src\UI\CardPanel.lua
+
+Src\GameMode\Defaults.lua
+Src\GameMode\Classic.lua
+Src\GameMode\Coinflip.lua
+Src\GameMode\Lottery.lua
+Src\GameMode\PriceIsRight.lua
+Src\GameMode\Chicken.lua
+Src\GameMode\DeathRoll.lua
+Src\GameMode\Exchange.lua
+Src\GameMode\Poker.lua
+
+Src\Stats\Stats.lua
+Src\Stats\Records.lua
