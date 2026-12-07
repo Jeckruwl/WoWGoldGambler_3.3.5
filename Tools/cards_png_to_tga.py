@@ -27,7 +27,7 @@ restano quelle semplici. I jolly diventano `red_joker.tga` / `black_joker.tga`.
 
 Uso:
     python3 Tools/cards_png_to_tga.py CARTELLA_SORGENTE CARTELLA_DESTINAZIONE
-    python3 Tools/cards_png_to_tga.py PNG-cards-1.3 Cards
+    python3 Tools/cards_png_to_tga.py PNG-cards-1.3 Cards --square --size 256
     python3 Tools/cards_png_to_tga.py png/ Cards --size 128 --faces 1
 """
 

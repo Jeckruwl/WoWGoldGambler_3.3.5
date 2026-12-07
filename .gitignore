@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+
+# Sorgenti PNG delle carte: servono solo per rigenerare i TGA (che sono
+# tracciati in Cards/). Restano sul disco ma non nel repository.
+PNG-cards-1.3/

@@ -12,17 +12,29 @@ Per il dorso della carta (non ancora usato dal pannello): `back.tga`.
 
 ## Carte gia' incluse
 
-Le 54 texture sono gia' state generate dalle carte in `PNG-cards-1.3/` e sono
-pronte all'uso. Non devi fare niente: il pannello le trova da solo.
+Le 54 texture sono gia' pronte all'uso e **fanno parte del repository**.
+Non devi fare niente: il pannello le trova da solo.
+
+I nomi seguono la convenzione `<Rango><Seme>.tga`:
+
+* ranghi: `2 3 4 5 6 7 8 9 10 J Q K A`
+* semi: `s` picche, `h` cuori, `d` quadri, `c` fiori
+
+Per esempio `As.tga` e' l'asso di picche, `10h.tga` il dieci di cuori,
+`Kd.tga` il re di quadri. I jolly sono `red_joker.tga` e `black_joker.tga`.
 
 Le figure (J/Q/K) usano le versioni illustrate (i file `*2.png`) e l'asso di
 picche quello piatto, coerente con gli altri assi.
 
 ## Rigenerarle (o convertirne altre)
 
-Il client 3.3.5a **non legge i PNG**: servono TGA 32 bit, con lati potenza di 2.
+I PNG di partenza **non sono nel repository** (sono in `.gitignore`): servono
+solo come sorgente per rigenerare i TGA. Se li hai in locale in una cartella
+`PNG-cards-1.3/`, il comando e':
 
     python3 Tools/cards_png_to_tga.py PNG-cards-1.3 Cards --square --size 256
+
+Il client 3.3.5a **non legge i PNG**: servono TGA 32 bit, con lati potenza di 2.
 
 Il tool riconosce i nomi tipo `ace_of_spades.png`, `10_of_hearts.png` e li
 rinomina secondo la convenzione dell'addon (`As.tga`, `10h.tga`). Quando per

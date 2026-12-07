@@ -106,10 +106,11 @@ rango e seme scritti e colorati, quindi si legge tutto lo stesso.
 Il client 3.3.5a **non legge i PNG**: servono file `.tga` non compressi, 32 bit,
 con i lati potenza di 2. Il convertitore incluso fa tutto da solo:
 
-    python3 Tools/cards_png_to_tga.py PNG-cards-1.3 Cards --square --size 256
+    python3 Tools/cards_png_to_tga.py <cartella_png> Cards --square --size 256
 
-**Le 54 carte sono già convertite e incluse**: non serve eseguire niente.
-Il comando sopra serve solo se vuoi rigenerarle o usarne altre.
+**Le 54 carte sono già convertite e incluse nel repository**: non serve eseguire
+niente. I PNG di partenza non sono versionati (sono in `.gitignore`): il comando
+serve solo se vuoi rigenerare le texture da una cartella locale.
 
 I file devono chiamarsi `<Rango><Seme>.tga`, per esempio `As.tga` (asso di picche),
 `10h.tga` (dieci di cuori), `Kd.tga`, `2c.tga`. Nella cartella `Cards/` c'è un
