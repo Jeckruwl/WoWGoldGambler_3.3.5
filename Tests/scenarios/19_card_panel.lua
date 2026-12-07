@@ -43,8 +43,21 @@ T.check(hero and hero.hand and #hero.hand == 2, "ho 2 carte in mano")
 
 -- le carte sono a meta' dimensione e vivono nella stessa finestra dei tasti
 local slot1 = panel.slots.hand1
-T.equal(slot1:GetWidth(), 26, "la carta e' larga 26 (meta' di 52)")
-T.equal(slot1:GetHeight(), 36, "la carta e' alta 36 (meta' di 72)")
+-- -30% rispetto alle 52x72 originali (52*0.7=36.4, 72*0.7=50.4)
+T.equal(slot1:GetWidth(), 36, "la carta e' larga 36 (-30% di 52)")
+T.equal(slot1:GetHeight(), 50, "la carta e' alta 50 (-30% di 72)")
+
+-- LA TESSERA NON DEVE SBORDARE: ogni angolo della texture deve avere
+-- offset ESATTAMENTE 0 rispetto al riquadro. Con il vecchio codice lo zoom
+-- dava offset +-8, cioe' la texture usciva fuori dal placeholder.
+local art = slot1.art
+local points = art.__points or {}
+T.equal(#points, 2, "la texture e' ancorata con due angoli")
+local maxOffset = 0
+for _, p in ipairs(points) do
+    maxOffset = math.max(maxOffset, math.abs(p.x or 0), math.abs(p.y or 0))
+end
+T.equal(maxOffset, 0, "la texture non sborda: offset massimo " .. tostring(maxOffset) .. " (deve essere 0)")
 local parent = slot1:GetParent()
 T.equal(parent, panel.frame, "le carte stanno nella finestra delle carte")
 

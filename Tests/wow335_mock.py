@@ -480,6 +480,21 @@ local function newWidget(kind)
         local t = self.__texCoord or { 0, 1, 0, 1 }
         return t[1], t[2], t[3], t[4]
     end
+    w.SetPoint = function(self, point, relTo, relPoint, x, y)
+        self.__points = self.__points or {}
+        self.__points[#self.__points + 1] = { point = point, x = x or 0, y = y or 0 }
+        self.__point = { point = point, x = x or 0, y = y or 0 }
+        -- secondo SetPoint in un angolo diverso: teniamo il massimo offset
+        if x and self.__offset then
+            self.__offset = math.max(self.__offset, math.abs(x), math.abs(y or 0))
+        else
+            self.__offset = math.max(math.abs(x or 0), math.abs(y or 0))
+        end
+    end
+    w.GetLeft = function(self) return self.__point and self.__point.x or 0 end
+    w.GetRight = function(self) return self.__point and self.__point.x or 0 end
+    w.GetTop = function(self) return self.__point and self.__point.y or 0 end
+    w.GetBottom = function(self) return self.__point and self.__point.y or 0 end
     w.SetWidth = function(self, v) self.__width = v end
     w.SetHeight = function(self, v) self.__height = v end
     w.GetWidth = function(self) return self.__width end
